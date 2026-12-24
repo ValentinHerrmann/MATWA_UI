@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
@@ -56,6 +57,9 @@ async function createSurvey(
   projects: [string, number][],
   attach?: { option: number; name: string; text: string },
 ): Promise<Created> {
+  // The server allows five new surveys per hour and IP, fewer than a full run creates. Only this request gets its own
+  // address: a page-wide extra header would break the cross-origin calls to MATWA.
+  await page.route('**/api/surveys', (route) => route.continue({ headers: { ...route.request().headers(), 'x-client-ip': randomUUID() } }));
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill(title);
   await page.getByLabel('Description', { exact: true }).fill('Rank the **projects** you like.\n\n- one\n- two');
@@ -120,16 +124,8 @@ async function studentSubmit(browser: Browser, c: Created, name: string, picks: 
   return ok;
 }
 
-/** Builds the MATWA input in the advanced tools and pastes a greedy allocation (first free choice, one place each). */
-async function pasteGreedy(admin: Page, name: string, students: number) {
-  const advanced = admin.getByText('Advanced: MATWA tools');
-  if (!(await admin.getByRole('button', { name: /Build instance|Rebuild/ }).isVisible())) await advanced.click();
-  await admin.getByRole('button', { name: /Build instance|Rebuild/ }).click();
-  const show = admin.getByRole('button', { name: 'Show instance' });
-  await expect(show.or(admin.getByRole('button', { name: 'Hide', exact: true }))).toBeVisible();
-  if (await show.isVisible()) await show.click();
-  await expect(admin.locator('pre').first()).toHaveText(new RegExp(`^${students} 3 1\\n`));
-  const instanceText = (await admin.locator('pre').first().textContent())!;
+/** A valid result in MATWA's format: everyone in turn gets their first free choice, one place each. */
+function firstFreeChoice(instanceText: string): string {
   const lines = instanceText.trim().split('\n');
   const n = Number(lines[0]!.split(' ')[0]);
   const used = new Set<number>();
@@ -141,9 +137,22 @@ async function pasteGreedy(admin: Page, name: string, students: number) {
     used.add(p);
     out.push(`Student ${i} matched with project ${p}, supervised by Lecturer 1`);
   }
+  return out.join('\n');
+}
+
+/** Builds the MATWA input in the advanced tools and pastes a greedy allocation (first free choice, one place each). */
+async function pasteGreedy(admin: Page, name: string, students: number) {
+  const advanced = admin.getByText('Advanced: MATWA tools');
+  if (!(await admin.getByRole('button', { name: /Build instance|Rebuild/ }).isVisible())) await advanced.click();
+  await admin.getByRole('button', { name: /Build instance|Rebuild/ }).click();
+  const show = admin.getByRole('button', { name: 'Show instance' });
+  await expect(show.or(admin.getByRole('button', { name: 'Hide', exact: true }))).toBeVisible();
+  if (await show.isVisible()) await show.click();
+  await expect(admin.locator('pre').first()).toHaveText(new RegExp(`^${students} 3 1\\n`));
+  const instanceText = (await admin.locator('pre').first().textContent())!;
   await admin.getByRole('button', { name: 'Paste result manually' }).click();
   await admin.getByLabel('Algorithm').fill(name);
-  await admin.getByRole('dialog').getByRole('textbox').last().fill(out.join('\n'));
+  await admin.getByRole('dialog').getByRole('textbox').last().fill(firstFreeChoice(instanceText));
   await admin.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await expect(admin.getByRole('dialog')).toBeHidden();
 }
@@ -347,10 +356,9 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
   expect(errors).toEqual([]);
 });
 
-test('calculates in the browser when MATWA is down', async ({ page, browser }) => {
-  const errors = watchConsole(page);
-  await page.route('https://matws.optimalmatching.com/**', (route) => route.abort());
-  const c = await createSurvey(page, 'MATWA down', [
+/** An open survey with three answers; `page` ends up on the Allocate step. */
+async function surveyToAllocate(page: Page, browser: Browser, title: string) {
+  const c = await createSurvey(page, title, [
     ['P1', 1],
     ['P2', 2],
   ]);
@@ -366,6 +374,24 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
     expect(await studentSubmit(browser, c, name, [...picks])).toBe(true);
   }
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Allocate/ }).click();
+}
+
+const MATWS = 'https://matws.optimalmatching.com/**';
+
+test('calculates in the browser when MATWA is down', async ({ page, browser }) => {
+  const errors = watchConsole(page);
+  await page.route(MATWS, (route) => route.abort());
+  await surveyToAllocate(page, browser, 'MATWA down');
+
+  // The solver's files are gone, as in a tab that is older than the last deployment.
+  const solverFiles = '**/localSolver.worker*';
+  await page.route(solverFiles, (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }));
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  await expect(page.getByRole('alert')).toContainText('Please reload the page', { timeout: 30_000 });
+  await page.unroute(solverFiles);
+  errors.length = 0; // the browser reports the wrong file type
+
+  await page.reload();
   await page.getByRole('button', { name: 'Calculate allocation' }).click();
   await expect(page.getByText('MATWA is not responding right now')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click();
@@ -378,28 +404,45 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
   expect(errors).toEqual([]);
 });
 
+test('adds the missing variants in the browser when MATWA fails halfway', async ({ page, browser }) => {
+  const errors = watchConsole(page);
+  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type' };
+  const algorithms = ['Stable (Student Optimal)', 'Generous (1-sided preferences)', 'Cost-Optimal (1-sided preferences)', 'Greedy (1-sided preferences)'];
+  await page.route(MATWS, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (request.url().endsWith('/check-file')) {
+      const availableAlgs = Object.fromEntries(algorithms.map((a) => [a, '']));
+      return route.fulfill({ headers, json: { status: 'success', statusText: null, availableAlgs } });
+    }
+    const body = request.postDataJSON() as { algorithms: string; fileContents: string[] };
+    if (!body.algorithms.startsWith('Stable')) return route.abort();
+    const text = firstFreeChoice(decodeURI(body.fileContents[0]!));
+    return route.fulfill({ headers, json: [{ status: 'success', matchings: [{ statsToDisplay: {}, statsToExpand: { Matching: text } }] }] });
+  });
+  await surveyToAllocate(page, browser, 'MATWA halfway');
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  await expect(page.getByText('MATWA stopped responding during the calculation')).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click();
+  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'MATWA: Stable (Student Optimal)' })).toHaveCount(1);
+  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toHaveCount(3);
+  await expect(page.getByText('New', { exact: true })).toHaveCount(4);
+  // The advanced tools show an error for every algorithm that did not run, also for the skipped ones.
+  await page.getByText('Advanced: MATWA tools').click();
+  await expect(page.getByText('✕ MATWA is not reachable')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
 test('live MATWS run from the browser (set E2E_MATWS=1)', async ({ page, browser }) => {
   test.skip(!process.env.E2E_MATWS, 'needs network access to matws.optimalmatching.com');
   const errors = watchConsole(page);
-  const c = await createSurvey(page, 'Live MATWS', [
-    ['P1', 1],
-    ['P2', 2],
-  ]);
-  await page.getByLabel('I have saved my access details.').check();
-  await page.getByRole('button', { name: 'Go to dashboard' }).click();
-  await page.getByRole('button', { name: 'Start survey' }).click();
-  await expect(page.getByRole('button', { name: 'Close survey' })).toBeVisible();
-  for (const [name, picks] of [
-    ['Stud One', ['P1', 'P2']],
-    ['Stud Two', ['P1']],
-    ['Stud Three', ['P2', 'P1']],
-  ] as const) {
-    expect(await studentSubmit(browser, c, name, [...picks])).toBe(true);
-  }
-  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Allocate/ }).click();
+  await surveyToAllocate(page, browser, 'Live MATWS');
   await page.getByRole('button', { name: 'Calculate allocation' }).click();
   await expect(page.getByRole('button', { name: 'Recalculate' })).toBeEnabled({ timeout: 240_000 });
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
+  // Really from MATWA, not from the browser fallback.
+  await expect(page.getByTestId('alloc-origin').first()).toContainText('MATWA:');
+  await expect(page.getByText(/MATWA (is not|stopped) responding/)).toHaveCount(0);
   await shot(page, 'admin-matching-live');
   expect(errors).toEqual([]);
 });

@@ -4,9 +4,10 @@
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
   import { copyText, downloadText, formatDate } from '$lib/format';
-  import { isLocalAlgorithm, loadSolver, LOCAL_ALGORITHMS, solveInstance } from '$lib/localSolver';
+  import { isLocalAlgorithm, LOCAL_ALGORITHMS, type LocalAlgorithm } from '$lib/localSolver';
+  import { SolverLoadError, startSolver } from '$lib/solverClient';
   import { checkInstance, isUnreachable, runAlgorithm } from '$lib/matws';
-  import { allocationLabels, allocationName } from '$lib/allocationNames';
+  import { allocationKind, allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
@@ -90,12 +91,15 @@
           runState[a] = { status: 'error', message: errorText(e) };
           errors.push(e);
           // No connection at all: the other algorithms would only run into the same timeout.
-          if (isUnreachable(e) && e.status === 0) break;
+          if (isUnreachable(e) && e.status === 0) {
+            for (const skipped of list.slice(i + 1)) runState[skipped] = { status: 'error', message: errorText(e) };
+            break;
+          }
         }
         progress = { done: i + 1, total: list.length };
       }
       await data.reloadAllocations();
-      fresh = new Set(data.allocations.map((a) => a.id).filter((id) => !before.has(id)));
+      fresh = new Set([...fresh, ...data.allocations.map((a) => a.id).filter((id) => !before.has(id))]);
     } finally {
       running = false;
       progress = null;
@@ -103,36 +107,41 @@
     return errors;
   }
 
-  /** Asks MATWA which methods fit and runs all of them. Returns false if MATWA is down and nothing was saved. */
-  async function calculateWithMatwa(): Promise<boolean> {
+  /** Asks MATWA which methods fit and runs all of them. Returns the variants this browser has to add because MATWA is down. */
+  async function calculateWithMatwa(): Promise<readonly LocalAlgorithm[]> {
+    algs = null;
     try {
       algs = await checkInstance(config.matwsUrl, inst!.text);
     } catch (e) {
-      if (isUnreachable(e)) return false;
-      throw e;
+      if (!isUnreachable(e)) throw e;
+      notice = 'local';
+      return LOCAL_ALGORITHMS;
     }
     const list = Object.keys(algs);
     selected = Object.fromEntries(list.map((k) => [k, true]));
     if (!list.length) throw new Error(t('alloc.noMethod'));
     const errors = await runAlgorithms(list);
-    const saved = list.some((a) => runState[a]?.status === 'done');
-    if (saved) {
-      if (errors.some(isUnreachable)) notice = 'partial';
-      return true;
+    const done = list.filter((a) => runState[a]?.status === 'done');
+    if (!errors.some(isUnreachable)) {
+      if (!done.length) throw errors[0];
+      return [];
     }
-    if (errors.every(isUnreachable)) return false;
-    throw errors.find((e) => !isUnreachable(e));
+    notice = done.length ? 'partial' : 'local';
+    const kind = (algorithm: string) => allocationKind({ source: 'matws', algorithm });
+    return LOCAL_ALGORITHMS.filter((a) => !done.some((d) => kind(d) === kind(a.name)));
   }
 
-  async function calculateInBrowser() {
-    algs = null;
-    const solver = await loadSolver();
-    const goals = new Map(LOCAL_ALGORITHMS.map((a) => [a.name, a.goal]));
-    const errors = await runAlgorithms([...goals.keys()], (name) =>
-      saveAllocation('matws', name, solveInstance(solver, inst!.text, goals.get(name)!), {}),
-    );
-    if (errors.length === goals.size) throw errors[0];
-    notice = 'local';
+  async function calculateInBrowser(variants: readonly LocalAlgorithm[]) {
+    const solver = await startSolver();
+    try {
+      const goals = new Map(variants.map((a) => [a.name, a.goal]));
+      const errors = await runAlgorithms([...goals.keys()], async (name) =>
+        saveAllocation('matws', name, await solver.solve(inst!.text, goals.get(name)!), {}),
+      );
+      if (errors.length === goals.size) throw errors[0];
+    } finally {
+      solver.stop();
+    }
   }
 
   /** The one-button path: prepare the data and let MATWA calculate, or this browser if MATWA is down. */
@@ -140,12 +149,14 @@
     advanced.error = null;
     runState = {};
     notice = null;
+    fresh = new Set();
     await calc.run(
       async () => {
         await buildInstance();
-        if (!(await calculateWithMatwa())) await calculateInBrowser();
+        const missing = await calculateWithMatwa();
+        if (missing.length) await calculateInBrowser(missing);
       },
-      (e) => reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
+      (e) => (e instanceof SolverLoadError ? t('alloc.solverLoadError') : null) ?? reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
     );
     running = false;
     progress = null;
@@ -156,6 +167,7 @@
     advanced.run(async () => {
       algs = null;
       runState = {};
+      notice = null;
       await buildInstance();
     }, reasonMessage('instance'));
   const check = () =>
@@ -163,7 +175,12 @@
       algs = await checkInstance(config.matwsUrl, inst!.text);
       selected = Object.fromEntries(Object.keys(algs).map((k) => [k, true]));
     }, (e) => t('matching.matwsError', { msg: errorText(e) }));
-  const runSelected = () => advanced.run(() => runAlgorithms(Object.keys(algs ?? {}).filter((a) => selected[a])));
+  const runSelected = () =>
+    advanced.run(() => {
+      notice = null;
+      fresh = new Set();
+      return runAlgorithms(Object.keys(algs ?? {}).filter((a) => selected[a]));
+    });
 
   let showText = $state(false);
   let pasteOpen = $state(false);
@@ -328,7 +345,7 @@
 
   {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
   {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
-  {#if notice}<p class="alert-info" role="status">{t(`alloc.notice.${notice}`)}</p>{/if}
+  {#if notice && !calc.busy && !calc.error}<p class="alert-info" role="status">{t(`alloc.notice.${notice}`)}</p>{/if}
   {#if inst && inst.excluded.length}
     <p class="alert-warn">{t('matching.excludedHint', { names: inst.excluded.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
   {/if}

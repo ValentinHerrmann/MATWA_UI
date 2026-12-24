@@ -54,7 +54,9 @@
     busy = pending > 0;
   });
   // Closed mid-upload (dialog cancelled, row removed): the caller must not stay "busy" forever.
+  let closed = false;
   $effect(() => () => {
+    closed = true;
     busy = false;
   });
 
@@ -65,6 +67,8 @@
     const hash = await fileHash(small).catch(() => null);
     const known = hash ? byHash.get(hash) : undefined;
     if (known && value.includes(`(${known})`)) return imageMarkdown(name, known);
+    // The caller has already dropped its unused images: one uploaded now would stay on the server unnoticed.
+    if (closed) throw new Error('closed');
     const url = await upload!(small);
     if (hash) byHash.set(hash, url);
     return imageMarkdown(name, url);
@@ -95,6 +99,7 @@
       process(file, name)
         .then((md) => (value = replacePlaceholder(value, token, md)))
         .catch((e: unknown) => {
+          if (closed) return;
           value = replacePlaceholder(value, token, '');
           const code = (e as ApiError).code;
           error = `${t('markdown.uploadFailed', { name })} ${code ? tError(code) : ''}`.trim();

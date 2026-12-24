@@ -24,9 +24,19 @@ it('still retries an occasional 502', async () => {
   expect(await checkInstance(BASE, 'x')).toEqual({ Greedy: '' });
 });
 
+it.each([
+  [400, false],
+  [413, false],
+  [422, false],
+  [403, true],
+  [404, true],
+  [429, true],
+])('HTTP %i counts as an outage: %s', async (status, outage) => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status })));
+  expect(isUnreachable(await checkInstance(BASE, 'x').catch((e: unknown) => e))).toBe(outage);
+});
+
 it('does not treat rejected data as an outage', async () => {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status: 400 })));
-  expect(isUnreachable(await checkInstance(BASE, 'x').catch((e: unknown) => e))).toBe(false);
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(Response.json({ status: 'failure', statusText: 'bad' })));
   expect(isUnreachable(await checkInstance(BASE, 'x').catch((e: unknown) => e))).toBe(false);
 });

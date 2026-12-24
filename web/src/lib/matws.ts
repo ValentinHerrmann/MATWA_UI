@@ -9,8 +9,11 @@ export class MatwsError extends Error {
   }
 }
 
-/** MATWA itself is down (no answer or a server error), as opposed to rejecting the data. */
-export const isUnreachable = (e: unknown): e is MatwsError => e instanceof MatwsError && (e.status === 0 || e.status >= 500);
+/** HTTP errors that concern the data sent. MATWA usually reports those as HTTP 200 with status "failure" instead. */
+const DATA_ERRORS = [400, 413, 422];
+/** MATWA cannot be used right now (no answer, down, moved, blocked, rate limited), as opposed to rejecting the data. */
+export const isUnreachable = (e: unknown): e is MatwsError =>
+  e instanceof MatwsError && (e.status === 0 || (e.status >= 400 && !DATA_ERRORS.includes(e.status)));
 
 /** `budgetMs` covers all attempts together, so a service that hangs cannot keep the user waiting several times over. */
 async function post(base: string, path: string, body: unknown, budgetMs: number): Promise<unknown> {

@@ -9,5 +9,6 @@ export default defineConfig({
     port: 5173,
     proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: false } },
   },
+  worker: { format: 'es' },
   test: { include: ['test/**/*.test.ts'], environment: 'jsdom' },
 });

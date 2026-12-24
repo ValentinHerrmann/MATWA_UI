@@ -1,7 +1,7 @@
 /**
  * Fallback for when the MATWA service does not answer: solves the same instance in this browser with HiGHS
  * (https://highs.dev, WebAssembly). Only the model is ours; it speaks MATWA's instance and "Matching" formats, so
- * parsing, saving and the server's checks are the same for both.
+ * parsing, saving and the server's checks are the same for both. The app runs this in a worker, see solverClient.ts.
  *
  * MATWA's lottery-based "Stable" variants are not covered. Where several allocations are equally good, HiGHS may
  * pick a different one than MATWA; the number of people per choice is the same.
@@ -11,19 +11,17 @@ import type { Highs } from 'highs';
 export type LocalGoal = 'greedy' | 'generous' | 'cost';
 
 const SUFFIX = '(HiGHS, browser)';
+export interface LocalAlgorithm {
+  goal: LocalGoal;
+  name: string;
+}
 /** Stored algorithm names. They start like MATWA's, see `allocationKind`. The newest result wins ties, so Greedy is last. */
-export const LOCAL_ALGORITHMS: readonly { goal: LocalGoal; name: string }[] = [
+export const LOCAL_ALGORITHMS: readonly LocalAlgorithm[] = [
   { goal: 'generous', name: `Generous ${SUFFIX}` },
   { goal: 'cost', name: `Cost-Optimal ${SUFFIX}` },
   { goal: 'greedy', name: `Greedy ${SUFFIX}` },
 ];
 export const isLocalAlgorithm = (algorithm: string) => algorithm.endsWith(SUFFIX);
-
-/** Loaded on first use only: the WebAssembly file is about 4 MB. */
-export async function loadSolver(): Promise<Highs> {
-  const [{ default: load }, { default: wasmUrl }] = await Promise.all([import('highs'), import('highs/runtime?url')]);
-  return load({ locateFile: () => wasmUrl });
-}
 
 interface Pair {
   student: number;
@@ -33,7 +31,7 @@ interface Pair {
 }
 
 /** Reads the instance text written by `buildInstance` (one lecturer whose capacity never binds). */
-function parseInstance(text: string): { pairs: Pair[]; capacity: Map<number, number>; maxRank: number } {
+export function parseInstance(text: string): { pairs: Pair[]; capacity: Map<number, number>; maxRank: number } {
   const lines = text.trim().split('\n');
   const [students, projects] = lines[0]!.split(' ').map(Number) as [number, number];
   const pairs = lines.slice(1, 1 + students).flatMap((line) => {
@@ -46,7 +44,7 @@ function parseInstance(text: string): { pairs: Pair[]; capacity: Map<number, num
       return [id, cap];
     }),
   );
-  return { pairs, capacity, maxRank: Math.max(...pairs.map((p) => p.rank)) };
+  return { pairs, capacity, maxRank: pairs.reduce((max, p) => Math.max(max, p.rank), 0) };
 }
 
 const variable = (p: Pair) => `x_${p.student}_${p.project}`;

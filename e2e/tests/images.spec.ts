@@ -181,22 +181,40 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
     .toBe(true);
   await expect(page.getByRole('row', { name: /Mit Bild/ }).getByRole('button', { name: 'Attach file' })).toBeVisible();
 
-  // Closing a dialog while an image is still being shrunk must not leave the next dialog's Save disabled.
+  // Closing a dialog while an image is still being shrunk must not leave the next dialog's Save disabled, and the
+  // image must not be uploaded afterwards: nothing would delete it (counted at the end of this test).
+  const filesBeforeCancel = await count();
+  await page.evaluate(() => {
+    // Slow device: shrinking only finishes once both dialogs are closed.
+    const w = window as unknown as { createImageBitmap: (file: File) => Promise<ImageBitmap>; finishShrinking: () => void; shrunk: boolean };
+    const createBitmap = w.createImageBitmap.bind(window);
+    const gate = new Promise<void>((resolve) => (w.finishShrinking = resolve));
+    w.createImageBitmap = async (file) => {
+      await gate;
+      return createBitmap(file);
+    };
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+      toBlob.call(this, (blob) => { callback(blob); if (type === 'image/webp') w.shrunk = true; }, type, quality);
+    };
+  });
   await page.getByRole('button', { name: /With description and attachments/ }).click();
   await sendBigPng(page.getByRole('dialog').getByLabel('Description (optional, Markdown)'));
   await page.getByRole('dialog').getByText('Cancel', { exact: true }).click();
   await page.getByRole('button', { name: 'Mit Bild', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
   await page.getByRole('dialog').getByText('Close', { exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.evaluate(() => (window as unknown as { finishShrinking: () => void }).finishShrinking());
+  await page.waitForFunction(() => (window as unknown as { shrunk: boolean }).shrunk);
 
   // Settings: an image pasted and then discarded with "Reset" is deleted again.
   await page.getByRole('link', { name: /^Settings/ }).first().click();
-  const filesBeforeReset = await count();
   await sendImage(page.getByLabel('Description', { exact: true }), 'paste', 'Weg.png');
   await expect(page.getByLabel('Description', { exact: true })).toHaveValue(/Weg\]\(\/api\/files\//);
-  expect(await count()).toBe(filesBeforeReset + 1);
+  await expect.poll(count).toBe(filesBeforeCancel + 1);
   await page.getByRole('button', { name: 'Reset', exact: true }).click();
-  await expect.poll(count).toBe(filesBeforeReset);
+  await expect.poll(count).toBe(filesBeforeCancel);
   expect(errors).toEqual([]);
 });
 

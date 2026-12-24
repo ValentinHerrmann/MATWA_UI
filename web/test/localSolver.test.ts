@@ -5,7 +5,7 @@ import loadHighs, { type Highs } from 'highs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildInstance, parseMatching, rankProfile, seededShuffle } from '@matwa/shared';
 import { allocationKind } from '../src/lib/allocationNames';
-import { isLocalAlgorithm, LOCAL_ALGORITHMS, solveInstance, type LocalGoal } from '../src/lib/localSolver';
+import { isLocalAlgorithm, LOCAL_ALGORITHMS, parseInstance, solveInstance, type LocalGoal } from '../src/lib/localSolver';
 
 let highs: Highs;
 beforeAll(async () => {
@@ -26,6 +26,17 @@ function solve(rankings: number[][], capacities: number[], goal: LocalGoal) {
   expect(profile.unranked).toBe(0);
   return profile;
 }
+
+it('reads instances with more choices than a function call takes arguments', () => {
+  const ranking = Array.from({ length: 70 }, (_, i) => i + 1);
+  const built = buildInstance({
+    students: Array.from({ length: 2000 }, (_, i) => ({ submissionId: i + 1, ranking })),
+    projects: ranking.map((projectId) => ({ projectId, capacity: 30 })),
+    seed: 'large',
+  });
+  const { pairs, capacity, maxRank } = parseInstance(built.text);
+  expect([pairs.length, capacity.size, maxRank]).toEqual([140_000, 70, 70]);
+});
 
 describe('solveInstance', () => {
   it('reaches the same number of people per choice as MATWA on the demo survey', () => {
