@@ -27,6 +27,9 @@ describe('health & config', () => {
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(res.headers.get('content-security-policy')).toContain("connect-src 'self' https://matws.optimalmatching.com");
     expect(res.headers.get('content-security-policy')).toContain("img-src 'self' data: blob: https:");
+    // WebAssembly for the fallback solver, but no JavaScript eval.
+    expect(res.headers.get('content-security-policy')).toMatch(/script-src 'self' 'wasm-unsafe-eval' /);
+    expect(res.headers.get('content-security-policy')).not.toContain("'unsafe-eval'");
     expect(res.headers.get('x-frame-options')).toBe('DENY');
   });
 });

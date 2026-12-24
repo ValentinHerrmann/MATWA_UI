@@ -4,7 +4,8 @@
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
   import { copyText, downloadText, formatDate } from '$lib/format';
-  import { checkInstance, runAlgorithm } from '$lib/matws';
+  import { isLocalAlgorithm, loadSolver, LOCAL_ALGORITHMS, solveInstance } from '$lib/localSolver';
+  import { checkInstance, isUnreachable, runAlgorithm } from '$lib/matws';
   import { allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
@@ -39,6 +40,8 @@
   let runState = $state<Record<string, { status: 'running' | 'done' | 'error'; message?: string }>>({});
   let running = $state(false);
   let progress = $state<{ done: number; total: number } | null>(null);
+  /** Shown when MATWA did not (fully) do the last calculation. */
+  let notice = $state<'local' | 'partial' | null>(null);
   /** Ids of the results of the last calculation, marked as new. */
   let fresh = $state<Set<number>>(new Set());
   const calc = new Action();
@@ -65,23 +68,29 @@
     });
   }
 
-  /** Runs the algorithms one after another and stores each result; returns the error messages. */
-  async function runAlgorithms(list: string[]): Promise<string[]> {
+  async function runMatwa(algorithm: string) {
+    const raw = await runAlgorithm(config.matwsUrl, algorithm, inst!.text);
+    const { text, stats } = extractMatching(raw);
+    await saveAllocation('matws', algorithm, text, stats, raw);
+  }
+
+  /** Runs the algorithms one after another with `run`, which stores the result; returns the errors. */
+  async function runAlgorithms(list: string[], run: (algorithm: string) => Promise<void> = runMatwa): Promise<unknown[]> {
     const before = new Set(data.allocations.map((a) => a.id));
-    const errors: string[] = [];
+    const errors: unknown[] = [];
     running = true;
     progress = { done: 0, total: list.length };
     try {
       for (const [i, a] of list.entries()) {
         runState[a] = { status: 'running' };
         try {
-          const raw = await runAlgorithm(config.matwsUrl, a, inst!.text);
-          const { text, stats } = extractMatching(raw);
-          await saveAllocation('matws', a, text, stats, raw);
+          await run(a);
           runState[a] = { status: 'done' };
         } catch (e) {
           runState[a] = { status: 'error', message: errorText(e) };
-          errors.push(errorText(e));
+          errors.push(e);
+          // No connection at all: the other algorithms would only run into the same timeout.
+          if (isUnreachable(e) && e.status === 0) break;
         }
         progress = { done: i + 1, total: list.length };
       }
@@ -94,18 +103,47 @@
     return errors;
   }
 
-  /** The one-button path: prepare the data, ask MATWA which methods fit, run all of them. */
+  /** Asks MATWA which methods fit and runs all of them. Returns false if MATWA is down and nothing was saved. */
+  async function calculateWithMatwa(): Promise<boolean> {
+    try {
+      algs = await checkInstance(config.matwsUrl, inst!.text);
+    } catch (e) {
+      if (isUnreachable(e)) return false;
+      throw e;
+    }
+    const list = Object.keys(algs);
+    selected = Object.fromEntries(list.map((k) => [k, true]));
+    if (!list.length) throw new Error(t('alloc.noMethod'));
+    const errors = await runAlgorithms(list);
+    const saved = list.some((a) => runState[a]?.status === 'done');
+    if (saved) {
+      if (errors.some(isUnreachable)) notice = 'partial';
+      return true;
+    }
+    if (errors.every(isUnreachable)) return false;
+    throw errors.find((e) => !isUnreachable(e));
+  }
+
+  async function calculateInBrowser() {
+    algs = null;
+    const solver = await loadSolver();
+    const goals = new Map(LOCAL_ALGORITHMS.map((a) => [a.name, a.goal]));
+    const errors = await runAlgorithms([...goals.keys()], (name) =>
+      saveAllocation('matws', name, solveInstance(solver, inst!.text, goals.get(name)!), {}),
+    );
+    if (errors.length === goals.size) throw errors[0];
+    notice = 'local';
+  }
+
+  /** The one-button path: prepare the data and let MATWA calculate, or this browser if MATWA is down. */
   async function calculate() {
     advanced.error = null;
     runState = {};
+    notice = null;
     await calc.run(
       async () => {
         await buildInstance();
-        algs = await checkInstance(config.matwsUrl, inst!.text);
-        selected = Object.fromEntries(Object.keys(algs).map((k) => [k, true]));
-        if (!Object.keys(algs).length) throw new Error(t('alloc.noMethod'));
-        const errors = await runAlgorithms(Object.keys(algs));
-        if (errors.length === Object.keys(algs).length) throw new Error(errors[0]);
+        if (!(await calculateWithMatwa())) await calculateInBrowser();
       },
       (e) => reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
     );
@@ -190,6 +228,7 @@
       return parent ? t('alloc.origin.manual', { name: nameOf(parent) }) : t('alloc.kind.manual');
     }
     if (a.source === 'paste') return t('alloc.origin.paste') + (a.algorithm ? ` · ${a.algorithm}` : '');
+    if (isLocalAlgorithm(a.algorithm)) return t('alloc.origin.local');
     return `MATWA: ${a.algorithm}`;
   };
 
@@ -289,6 +328,7 @@
 
   {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
   {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
+  {#if notice}<p class="alert-info" role="status">{t(`alloc.notice.${notice}`)}</p>{/if}
   {#if inst && inst.excluded.length}
     <p class="alert-warn">{t('matching.excludedHint', { names: inst.excluded.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
   {/if}

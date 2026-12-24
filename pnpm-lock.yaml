@@ -90,6 +90,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      highs:
+        specifier: 1.16.1
+        version: 1.16.1
       marked:
         specifier: 15.0.12
         version: 15.0.12
@@ -1002,6 +1005,10 @@ packages:
 
   graceful-fs@4.2.12:
     resolution: {integrity: sha512-iuyGF2E4oafQfPsRrG2wtY2ILupMhvtdrhzrxB+0VcjsPpSPttpfYdjnGFGsTi5MaJFjI1jOKHPQ6UTbTj9TAw==}
+
+  highs@1.16.1:
+    resolution: {integrity: sha512-MNe2whLyIZ2RQNKmnnZ+8tpBRTudP3oYExR5cGMkeSzYlwqrmeRWCNaPEaT7JalnUGHpnu+I17EJRP6BvqJgpw==}
+    engines: {node: '>=18'}
 
   hono@4.13.23:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
@@ -2181,6 +2188,8 @@ snapshots:
   github-from-package@0.0.0: {}
 
   graceful-fs@4.2.12: {}
+
+  highs@1.16.1: {}
 
   hono@4.13.23: {}
 

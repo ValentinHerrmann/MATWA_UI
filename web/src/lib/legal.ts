@@ -103,7 +103,7 @@ Titel, Beschreibungen, Projekte, Namen, Kommentare, Prioritäten, Codes, Ergebni
 
 ## 7. Zuteilung über MATWA
 
-Zur Berechnung der Zuteilung sendet der **Browser der Lehrenden** eine Instanz an den Dienst MATWA (matwa.optimalmatching.com bzw. matws.optimalmatching.com). Diese Instanz enthält **ausschließlich Nummern** (z. B. „Student 3 wählt Projekt 1, 4, 2“), keine Namen und keine Projekttitel. Rückschlüsse auf Personen sind dem Betreiber von MATWA damit nicht möglich. Beim Abruf wird dem Dienst technisch bedingt die IP-Adresse der Lehrenden übermittelt.
+Zur Berechnung der Zuteilung sendet der **Browser der Lehrenden** eine Instanz an den Dienst MATWA (matwa.optimalmatching.com bzw. matws.optimalmatching.com). Diese Instanz enthält **ausschließlich Nummern** (z. B. „Student 3 wählt Projekt 1, 4, 2“), keine Namen und keine Projekttitel. Rückschlüsse auf Personen sind dem Betreiber von MATWA damit nicht möglich. Beim Abruf wird dem Dienst technisch bedingt die IP-Adresse der Lehrenden übermittelt. Antwortet MATWA nicht, wird die Zuteilung direkt im Browser der Lehrenden berechnet.
 
 ## 8. Cookies und lokaler Speicher
 
@@ -162,7 +162,7 @@ Titles, descriptions, projects, names, comments, rankings, codes, results and fi
 
 ## 7. Allocation via MATWA
 
-To compute the allocation, the **lecturer's browser** sends an instance to the MATWA service (matwa.optimalmatching.com / matws.optimalmatching.com). This instance contains **numbers only** (e.g. “student 3 ranks projects 1, 4, 2”), no names and no project titles, so the MATWA operator cannot identify anyone. As with any web request, the lecturer's IP address is transmitted to the service.
+To compute the allocation, the **lecturer's browser** sends an instance to the MATWA service (matwa.optimalmatching.com / matws.optimalmatching.com). This instance contains **numbers only** (e.g. “student 3 ranks projects 1, 4, 2”), no names and no project titles, so the MATWA operator cannot identify anyone. As with any web request, the lecturer's IP address is transmitted to the service. If MATWA does not respond, the allocation is calculated in the lecturer's browser itself.
 
 ## 8. Cookies and local storage
 

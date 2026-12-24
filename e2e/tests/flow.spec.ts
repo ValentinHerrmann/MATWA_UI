@@ -347,6 +347,37 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
   expect(errors).toEqual([]);
 });
 
+test('calculates in the browser when MATWA is down', async ({ page, browser }) => {
+  const errors = watchConsole(page);
+  await page.route('https://matws.optimalmatching.com/**', (route) => route.abort());
+  const c = await createSurvey(page, 'MATWA down', [
+    ['P1', 1],
+    ['P2', 2],
+  ]);
+  await page.getByLabel('I have saved my access details.').check();
+  await page.getByRole('button', { name: 'Go to dashboard' }).click();
+  await page.getByRole('button', { name: 'Start survey' }).click();
+  await expect(page.getByRole('button', { name: 'Close survey' })).toBeVisible();
+  for (const [name, picks] of [
+    ['Stud One', ['P1', 'P2']],
+    ['Stud Two', ['P1']],
+    ['Stud Three', ['P2', 'P1']],
+  ] as const) {
+    expect(await studentSubmit(browser, c, name, [...picks])).toBe(true);
+  }
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Allocate/ }).click();
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  await expect(page.getByText('MATWA is not responding right now')).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click();
+  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toHaveCount(3);
+  await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
+  await shot(page, 'admin-allocate-browser');
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await expect(page.getByRole('heading', { name: 'Publish', exact: true })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('live MATWS run from the browser (set E2E_MATWS=1)', async ({ page, browser }) => {
   test.skip(!process.env.E2E_MATWS, 'needs network access to matws.optimalmatching.com');
   const errors = watchConsole(page);
