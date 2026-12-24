@@ -218,7 +218,12 @@ Setup, once (replace `survey-preview.example.org` with your preview domain):
 1. **Cloudflare:** DNS record `survey-preview.example.org` → VPS IP, proxied. Keep the preview one
    level below the zone: Cloudflare's free edge certificate does not cover `preview.survey.example.org`.
    Create an origin certificate for it (or one for `*.example.org` covering both) and reference it in
-   the Caddy block. For Turnstile, add the preview hostname to the widget or leave the keys empty.
+   the Caddy block.
+
+   **If production uses Turnstile:** also add the preview hostname under Turnstile → your widget →
+   Settings → Hostname Management. Step 3 copies production's keys, and without this entry the bot check on
+   the "New survey" page only shows "Unable to connect to website" ("Verbinden zur Website nicht möglich",
+   error 110200) and no survey can be created. Or leave both Turnstile keys empty in the preview's `.env`.
 2. **VPS, as root:**
 
    ```bash

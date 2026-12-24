@@ -121,7 +121,8 @@ export function appCsp(config: Config, scriptHashes: string[]): string {
   const hashes = scriptHashes.map((h) => `'${h}'`).join(' ');
   return [
     "default-src 'self'",
-    `script-src 'self' ${hashes} https://challenges.cloudflare.com`.replace(/\s+/g, ' '),
+    // 'wasm-unsafe-eval' allows compiling WebAssembly (the HiGHS solver, web/src/lib/localSolver.ts), not JavaScript eval.
+    `script-src 'self' 'wasm-unsafe-eval' ${hashes} https://challenges.cloudflare.com`.replace(/\s+/g, ' '),
     `connect-src 'self' ${matws}`,
     "frame-src 'self' https://challenges.cloudflare.com",
     "img-src 'self' data: blob: https:",

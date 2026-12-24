@@ -150,6 +150,7 @@ The dashboard leads the teacher through four numbered steps: **1 Options**, **2 
 In step **3 Allocate**:
 
 1. **Calculate allocation** builds the instance, asks MATWA which algorithms fit and runs all of them.
+   If MATWA does not answer within about 15 seconds, the browser calculates the result itself (see below).
    This works while the survey is still open (an interim allocation). Each run is saved as a result;
    the best one (fewest people without a place, then most first choices, …) is marked *Recommended*.
 2. When answers are added or changed afterwards, earlier results are kept but marked **Outdated**,
@@ -163,9 +164,11 @@ The step-by-step MATWA tools (build/copy/download the instance and its legend, p
 result) are under **Advanced: MATWA tools** on the same page.
 
 > The MATWA web service (`matws.optimalmatching.com`) is not an officially documented public API,
-> and it occasionally returns 502 errors. The app retries automatically. If MATWA is unreachable,
-> use **Copy for MATWA** (under *Advanced*) and run the instance on matwa.optimalmatching.com yourself, then paste the
-> "Matching" output via **Paste result manually**.
+> and it occasionally returns 502 errors or is down. The app retries briefly. If MATWA stays unreachable, the
+> teacher's browser solves the same instance with [HiGHS](https://highs.dev) (WebAssembly, loaded only then; no
+> server load). This gives the *Greedy*, *Generous* and *Cost-Optimal* results with the same number of people per
+> choice as MATWA, though ties may fall differently; the *Stable* variants are only available from MATWA. Such
+> results are marked "Calculated in the browser (HiGHS)".
 
 ## Deployment (Cloudflare → Caddy → Docker)
 
