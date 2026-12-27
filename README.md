@@ -5,14 +5,11 @@ A self-hosted survey for **student–project allocation**. The workflow:
 1. A lecturer creates a survey with projects, capacities and files (PDF and Markdown are shown
    inline).
 2. Students rank the projects in a drag-and-drop UI, protected by an access code.
-3. The lecturer runs the matching algorithms of [MATWA](https://matwa.optimalmatching.com) directly
-   from the browser, compares the results, adjusts them if needed, and publishes the allocation
-   together with attached files.
+3. The lecturer calculates several allocations with one click, compares them, adjusts them if needed, and
+   publishes one together with attached files.
 
-No more hand-converting priorities into MATWA's number format.
-
-- **Lightweight server:** one container with Node and SQLite. The matching itself happens between
-  the creator's browser and MATWA; the server does no heavy work.
+- **Lightweight server:** one container with Node and SQLite. The matching itself happens in the
+  creator's browser, without any other service; the server does no heavy work.
 - **No accounts:** each survey gets a secret **admin link + PIN**, shown once at creation. An
   optional **admin link with PIN** (`#t=…&p=…`) signs in with one click; anyone holding it has full access.
 - **Encrypted at rest:** titles, descriptions, projects, names, comments, rankings, codes, results and
@@ -131,24 +128,23 @@ student view (the access code is shown); their answer is not saved, but they see
 
 It shows as much as one survey can: options with Markdown descriptions, an embedded picture, PDF and Markdown
 attachments, a withdrawn option, survey files with each visibility, 28 answers (with comments, some imported from paper
-forms, two unlocked), and six allocations. The rankings are realistic (at most half of the class can get its first
-choice) and built so that MATWA's algorithms disagree without a clear winner: *Greedy* (recommended) gives the most
+forms, two unlocked), and four allocations. The rankings are realistic (at most half of the class can get its first
+choice) and built so that the variants disagree without a clear winner: *Greedy* (recommended) gives the most
 first choices (14 of 28) but sends three students to their 4th choice, *Generous* sends nobody below a 3rd choice but
-gives only 12 first choices, *Cost-optimal* lies in between, the lottery-based *Stable* algorithms give three students
-a place they did not choose, and a manual adjustment of the Greedy result moves two students by hand.
+gives only 12 first choices, *Cost-optimal* lies in between, and a manual adjustment of the Greedy result moves two
+students by hand.
 
 On the Allocate page, results are shown as *alternatives* named by what they optimise ("Most first choices", "Nobody
-far down their list", "Best on average", "Lottery order", "Adjusted by hand"), each with a one-line explanation; the
-MATWA algorithm name is shown as a muted detail for those who know it.
+far down their list", "Best on average", "Adjusted by hand"), each with a one-line explanation.
 
 - There is one demo survey per UI language (German and English). The server creates them at startup and renews them a
   week before their deadline, so the demo always shows a running survey; old ones are deleted. Their credentials are
   public on purpose (`GET /api/demo?lang=de|en`) and stored in the `meta` table.
 - Wrong PINs and access codes never lock the demo, so nobody can lock other visitors out.
 - `DEMO_SURVEY=false` turns it off and deletes the demo surveys.
-- The content is in `server/src/demo/content.ts`. The MATWA results are stored in `server/src/demo/matwa.json`, so
-  startup does not call MATWA. After changing options, capacities or rankings, run `pnpm --filter ./server run demo:matwa`
-  (calls MATWA) and bump `DEMO_CONTENT_VERSION`; a unit test fails while the stored results do not match the content.
+- The content is in `server/src/demo/content.ts` and the calculated results in `server/src/demo/results.json`. After
+  changing options, capacities or rankings, run `pnpm --filter ./server run demo:results` and bump `DEMO_CONTENT_VERSION`;
+  a unit test fails while the stored results do not match the content.
 
 ## Imprint and privacy notice
 
@@ -158,19 +154,32 @@ statements still match your deployment (Cloudflare proxy, Turnstile, data proces
 
 ## How the matching works
 
-The app encodes all submissions as an SPA (Student-Project Allocation) instance:
+The teacher's browser calculates the allocation itself, with the open-source solver [HiGHS](https://highs.dev)
+(WebAssembly, about 4 MB, loaded only then). No other service is involved, and the server does no heavy work. Three variants
+are calculated. Each one gives a place to as many people as possible first, and then:
+
+| Variant | Name in the app | Goal |
+|---|---|---|
+| Greedy | Most first choices | most 1st choices, then most 2nd choices, … |
+| Generous | Nobody far down their list | fewest last choices, then fewest second-to-last choices, … |
+| Cost-Optimal | Best on average | lowest average choice number |
+
+**Speed** (all three variants together, Chromium on a 2.1 GHz server CPU): 0.6 s for 1000 people with 5 choices each among 60
+options, 3 s for 2000 people with 10 choices among 100 options. A phone may take several times as long. The solver runs
+in a worker, so the page stays usable.
+
+The app encodes all submissions as an SPA (Student-Project Allocation) instance in the text format of
+[MATWA](https://matwa.optimalmatching.com), a matching toolkit of the University of Glasgow:
 
 - one lecturer whose capacity is the sum of all project capacities;
 - every project supervised by that lecturer;
 - unranked projects treated as unacceptable.
 
-Students and projects are sent to MATWA **as numbers only**, so names and titles never leave the
-server. Student numbers are a seeded random permutation, which acts as a fair lottery wherever an
-algorithm has to break ties. The lecturer ranks students in that lottery order. MATWA's *Stable*
-algorithms reject a bracketed tie, and the *1-sided* algorithms ignore lecturer preferences anyway.
+An instance contains **numbers only**, no names or titles. Student numbers are a seeded random permutation, so nobody has an
+advantage from answering early when several allocations are equally good.
 
 **Empty ranks:** if you remove a choice from an answer (*Collect answers*, open an answer, ✕), its rank stays empty and
-the other choices keep theirs; a second ✕ closes the gap. MATWA's format has no empty rank, so each gap is sent as a
+the other choices keep theirs; a second ✕ closes the gap. MATWA's format has no empty rank, so each gap is written as a
 placeholder project whose only place is taken by a placeholder student. The app leaves both out of its results.
 The app remembers which options you removed: if the person gets none of their choices, they are not drawn into one of
 those. You can untick this per option in the same dialog. A new answer from the student, or an import that overwrites the
@@ -181,11 +190,10 @@ The dashboard leads the teacher through four numbered steps: **1 Options**, **2 
 
 In step **3 Allocate**:
 
-1. **Calculate allocation** builds the instance, asks MATWA which algorithms fit and runs all of them.
-   If MATWA does not answer within about 15 seconds, the browser calculates the result itself (see below).
-   A progress panel shows each step, how long MATWA may still take, and every variant's result as soon as it is ready.
-   Then people who got none of their choices, and after them the random entries, are drawn into the places still free. This
-   happens in the browser with the seed of the calculation; MATWA never sees the random entries.
+1. **Calculate allocation** builds the instance and calculates the three variants. A progress panel shows each step and every
+   variant's result as soon as it is ready.
+   Then people who got none of their choices, and after them the random entries, are drawn into the places still free,
+   also in the browser and with the seed of the calculation.
    All of this works while the survey is still open (an interim allocation). Each run is saved as a result;
    the best one (fewest people without a place, then fewest on an option they did not choose, then most first choices, …)
    is marked *Recommended*.
@@ -196,15 +204,13 @@ In step **3 Allocate**:
 4. **Publish** (or **Close survey and publish** while it is open). The results page shows a frozen
    snapshot; later edits only appear after you publish again.
 
-The step-by-step MATWA tools (build/copy/download the instance and its legend, pick algorithms, paste a
-result) are under **Advanced: MATWA tools** on the same page.
+**Comparing with MATWA:** under **Advanced: compare with MATWA** on the same page you can copy or download the instance and its
+legend, run it on the MATWA website yourself, and paste the result. The app never contacts MATWA. For *Greedy* and
+*Generous*, MATWA should report the same number of people per choice. For *Cost-Optimal* only the average has to be the
+same, and in every variant ties may fall differently.
 
-> The MATWA web service (`matws.optimalmatching.com`) is not an officially documented public API,
-> and it occasionally returns 502 errors or is down. The app retries briefly. If MATWA stays unreachable, the
-> teacher's browser solves the same instance with [HiGHS](https://highs.dev) (WebAssembly, loaded only then; no
-> server load). This gives the *Greedy*, *Generous* and *Cost-Optimal* results with the same number of people per
-> choice as MATWA, though ties may fall differently; the *Stable* variants are only available from MATWA. Such
-> results are marked "Calculated in the browser (HiGHS)".
+Older versions let MATWA's web service calculate the allocation. Those results stay available and are marked
+"MATWA: …", including the lottery-based *Stable* variants, which are no longer offered.
 
 ## Deployment (Cloudflare → Caddy → Docker)
 
@@ -317,7 +323,9 @@ upgrade must be deleted by hand.
   cryptography, because only an allowed tier's key opens the file's key. Only real PDFs are displayed
   inline. Every other file is a sandboxed download, and Markdown is fetched as text and sanitized.
 - **IP addresses:** stored only as an HMAC (used for quotas).
-- **Data sent to MATWA:** only numeric instances; no names or titles.
+- **No third party in the matching:** allocations are calculated in the browser, and the CSP (`connect-src 'self'`) blocks
+  fetch, XHR and WebSocket connections to other servers. It is no complete barrier: images may come from any `https:` host
+  (see Markdown above), and Cloudflare's Turnstile script and frame are allowed.
 
 ## Development
 
@@ -342,13 +350,11 @@ export DATA_DIR=$PWD/data PUBLIC_ORIGIN=http://localhost:5173 CREATION_KEY=dev-c
 | `pnpm check` | lint + typecheck + unit/integration tests + build |
 | `pnpm test` | all unit and API tests, including the migration suite |
 | `pnpm test:e2e` | Playwright end-to-end tests against the production build (run `pnpm build` first) |
-| `E2E_MATWS=1 pnpm test:e2e` | additionally runs the matching against the live MATWA service from the browser |
-| `pnpm test:matws` | contract test: every MATWA algorithm on generated instances (needs network) |
 | `pnpm db:fixture` | generate the migration test fixture for a new schema version |
 
 Layout:
 
-- `packages/shared`: MATWA instance builder and parser, zod schemas, name normalization.
+- `packages/shared`: instance builder and result parser (MATWA's text format), zod schemas, name normalization.
 - `server`: Hono API, SQLite, migrations, jobs.
 - `web`: SvelteKit SPA.
 - `e2e`: Playwright tests.

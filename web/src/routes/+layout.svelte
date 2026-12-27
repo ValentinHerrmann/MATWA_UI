@@ -60,7 +60,6 @@
       <nav class="flex flex-wrap gap-x-4 gap-y-2" aria-label={t('legal.imprint')}>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/impressum">{t('legal.imprint')}</a>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/datenschutz">{t('legal.privacy')}</a>
-        <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">MATWA</a>
       </nav>
     </div>
   </footer>

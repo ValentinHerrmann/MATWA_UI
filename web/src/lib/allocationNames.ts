@@ -2,7 +2,7 @@ import type { AllocationDto } from '@matwa/shared';
 
 /**
  * What an allocation optimises, in plain words. Teachers compare alternatives by what they are good at, not by a
- * database id; the MATWA algorithm name is shown as a muted detail for those who know it.
+ * database id. `lottery` and `other` only occur in results that MATWA's web service calculated in older versions.
  */
 export type AllocationKind = 'mostFirst' | 'generous' | 'average' | 'lottery' | 'manual' | 'pasted' | 'other';
 

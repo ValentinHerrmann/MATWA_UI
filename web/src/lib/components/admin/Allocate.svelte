@@ -1,16 +1,15 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
-  import { extractMatching, fillRandomly, isRandomEntry, parseMatching, ParseError, rankProfile, type AllocationDto, type InstanceDto, type PublicConfigDto } from '@matwa/shared';
+  import { fillRandomly, isRandomEntry, parseMatching, ParseError, rankProfile, type AllocationDto, type InstanceDto } from '@matwa/shared';
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
   import { ask } from '$lib/ask.svelte';
   import { CalcProgress, type VariantResult } from '$lib/calcProgress.svelte';
   import { copyText, downloadText, formatDate } from '$lib/format';
-  import { isLocalAlgorithm, LOCAL_ALGORITHMS, type LocalAlgorithm } from '$lib/localSolver';
+  import { isLocalAlgorithm, LOCAL_ALGORITHMS } from '$lib/localSolver';
   import { SolverLoadError, startSolver } from '$lib/solverClient';
-  import { checkInstance, isUnreachable, runAlgorithm } from '$lib/matws';
-  import { allocationKind, allocationLabels, allocationName } from '$lib/allocationNames';
+  import { allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
@@ -20,7 +19,7 @@
   import StepIntro from './StepIntro.svelte';
   import type { Section } from './sections';
 
-  let { data, config, goto }: { data: AdminData; config: PublicConfigDto; goto: (s: Section) => void } = $props();
+  let { data, goto }: { data: AdminData; goto: (s: Section) => void } = $props();
   const survey = $derived(data.survey!);
   const subs = $derived(data.subs);
   const allocations = $derived(data.allocations.slice().reverse());
@@ -33,12 +32,12 @@
   const surveyOpen = $derived(survey.effectiveState === 'open' || survey.effectiveState === 'draft');
   /** People with a random option who got a place. */
   const randomPlaced = (a: Pick<AllocationDto, 'assignments'>) => a.assignments.filter((x) => x.projectId !== null && randomIds.has(x.submissionId)).length;
-  /** The demo survey shows stored MATWA results; nothing new can be saved. */
+  /** The demo survey shows stored results; nothing new can be saved. */
   const ro = $derived(survey.demo);
   const anyRanked = $derived(subs.some((s) => !isRandomEntry(s)));
   const canCalculate = $derived(activeProjects.length > 0 && anyRanked && !ro);
 
-  /** MATWA/parse errors carry a readable message; API errors are translated. */
+  /** Solver and parse errors carry a readable message; API errors are translated. */
   const errorText = (e: unknown) => (e instanceof ApiError ? tError(e.code) : e instanceof Error ? e.message : String(e));
 
   // ------------------------------------------------------------------ calculating
@@ -46,16 +45,10 @@
   /** People whose options were all withdrawn. */
   const noValid = $derived(inst?.excluded.filter((e) => e.reason === 'no_valid_preferences') ?? []);
   const instPeople = $derived(inst ? Object.keys(inst.studentMap).length + inst.excluded.length : 0);
-  let algs = $state<Record<string, string> | null>(null);
-  let selected = $state<Record<string, boolean>>({});
-  let runState = $state<Record<string, { status: 'running' | 'done' | 'error'; message?: string }>>({});
-  let running = $state(false);
   /** What the last calculation did or is doing, shown step by step. */
   const progress = new CalcProgress();
   onDestroy(() => progress.stopTicker());
   let panel = $state<HTMLElement>();
-  /** Shown when MATWA did not (fully) do the last calculation. */
-  let notice = $state<'local' | 'partial' | null>(null);
   /** Ids of the results of the last calculation, marked as new. */
   let fresh = $state<Set<number>>(new Set());
   const calc = new Action();
@@ -72,7 +65,7 @@
    * Stores a matching. Whoever has no place yet, and everyone with a random entry, gets one of the places left.
    * Returns how many people got which choice.
    */
-  async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown): Promise<VariantResult> {
+  async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string): Promise<VariantResult> {
     if (!inst) throw new Error('no instance');
     const parsed = parseMatching(text, inst.studentMap, inst.projectMap, inst.placeholders);
     const excluded = (random: boolean) => inst!.excluded.filter((e) => (e.reason === 'random') === random).map((e) => e.submissionId);
@@ -89,108 +82,40 @@
       algorithm,
       source,
       assignments,
-      matwaStats: stats,
-      ...(raw !== undefined ? { rawResult: raw } : {}),
     });
     return { ...rankProfile(assignments, rankings), random: randomPlaced({ assignments }) };
   }
 
-  async function runMatwa(algorithm: string) {
-    const raw = await runAlgorithm(config.matwsUrl, algorithm, inst!.text, (a) => progress.attempt(algorithm, a));
-    progress.answered(algorithm);
-    const { text, stats } = extractMatching(raw);
-    return saveAllocation('matws', algorithm, text, stats, raw);
-  }
-
-  /** Runs the algorithms one after another with `run`, which stores the result; returns the errors. */
-  async function runAlgorithms(list: string[], step: 'matwa' | 'browser' = 'matwa', run: (algorithm: string) => Promise<VariantResult> = runMatwa): Promise<unknown[]> {
-    const before = new Set(data.allocations.map((a) => a.id));
-    const errors: unknown[] = [];
-    running = true;
-    progress.beginStep(step, list);
-    try {
-      for (const [i, a] of list.entries()) {
-        runState[a] = { status: 'running' };
-        progress.beginVariant(a);
-        try {
-          progress.endVariant(a, await run(a));
-          runState[a] = { status: 'done' };
-        } catch (e) {
-          runState[a] = { status: 'error', message: errorText(e) };
-          progress.endVariant(a, null);
-          errors.push(e);
-          // No connection at all: the other algorithms would only run into the same timeout.
-          if (isUnreachable(e) && e.status === 0) {
-            for (const skipped of list.slice(i + 1)) runState[skipped] = { status: 'error', message: errorText(e) };
-            break;
-          }
-        }
-      }
-      const unreachable = errors.some(isUnreachable);
-      progress.endStep(step, unreachable || errors.length === list.length ? 'failed' : 'done', unreachable);
-      await data.reloadAllocations();
-      fresh = new Set([...fresh, ...data.allocations.map((a) => a.id).filter((id) => !before.has(id))]);
-    } finally {
-      running = false;
-    }
-    return errors;
-  }
-
-  /** Asks MATWA which methods fit and runs all of them. Returns the variants this browser has to add because MATWA is down. */
-  async function calculateWithMatwa(): Promise<readonly LocalAlgorithm[]> {
-    algs = null;
-    progress.beginStep('contact');
-    try {
-      algs = await checkInstance(config.matwsUrl, inst!.text, (a) => progress.attempt(null, a));
-    } catch (e) {
-      if (!isUnreachable(e)) throw e;
-      progress.endStep('contact', 'failed', true);
-      notice = 'local';
-      return LOCAL_ALGORITHMS;
-    }
-    const list = Object.keys(algs);
-    selected = Object.fromEntries(list.map((k) => [k, true]));
-    if (!list.length) throw new Error(t('alloc.noMethod'));
-    progress.endStep('contact');
-    const errors = await runAlgorithms(list);
-    const done = list.filter((a) => runState[a]?.status === 'done');
-    if (!errors.some(isUnreachable)) {
-      if (!done.length) throw errors[0];
-      return [];
-    }
-    notice = done.length ? 'partial' : 'local';
-    const kind = (algorithm: string) => allocationKind({ source: 'matws', algorithm });
-    return LOCAL_ALGORITHMS.filter((a) => !done.some((d) => kind(d) === kind(a.name)));
-  }
-
-  async function calculateInBrowser(variants: readonly LocalAlgorithm[]) {
+  /** Calculates and stores every variant; one that fails does not stop the others. Returns the errors. */
+  async function calculateVariants(): Promise<unknown[]> {
     progress.beginStep('solver');
     const solver = await startSolver();
     progress.endStep('solver');
+    const before = new Set(data.allocations.map((a) => a.id));
+    const errors: unknown[] = [];
+    progress.beginStep('browser', LOCAL_ALGORITHMS.map((a) => a.name));
     try {
-      const goals = new Map(variants.map((a) => [a.name, a.goal]));
-      const errors = await runAlgorithms([...goals.keys()], 'browser', async (name) =>
-        saveAllocation('matws', name, await solver.solve(inst!.text, goals.get(name)!), {}),
-      );
-      if (errors.length === goals.size) throw errors[0];
+      for (const { name, goal } of LOCAL_ALGORITHMS) {
+        progress.beginVariant(name);
+        try {
+          progress.endVariant(name, await saveAllocation('matws', name, await solver.solve(inst!.text, goal)));
+        } catch (e) {
+          progress.endVariant(name, null);
+          errors.push(e);
+        }
+      }
     } finally {
       solver.stop();
     }
+    progress.endStep('browser', errors.length === LOCAL_ALGORITHMS.length ? 'failed' : 'done');
+    await data.reloadAllocations();
+    fresh = new Set(data.allocations.map((a) => a.id).filter((id) => !before.has(id)));
+    return errors;
   }
 
-  /** Whether a variant failed or was skipped and this browser did not calculate one of the same kind instead. */
-  function variantMissing(): boolean {
-    const kind = (algorithm: string) => allocationKind({ source: 'matws', algorithm });
-    const names = Object.keys(runState);
-    const replaced = new Set(names.filter((a) => isLocalAlgorithm(a) && runState[a]!.status === 'done').map(kind));
-    return names.some((a) => runState[a]!.status === 'error' && !replaced.has(kind(a)));
-  }
-
-  /** The one-button path: prepare the data and let MATWA calculate, or this browser if MATWA is down. */
+  /** The one-button path: prepare the data and calculate all variants in this browser. */
   async function calculate() {
     advanced.error = null;
-    runState = {};
-    notice = null;
     fresh = new Set();
     progress.start();
     // "Recalculate" is also offered further down the page.
@@ -201,40 +126,17 @@
         await buildInstance();
         progress.size = { people: instPeople, options: Object.keys(inst!.projectMap).length };
         progress.endStep('prepare');
-        const missing = await calculateWithMatwa();
-        if (missing.length) await calculateInBrowser(missing);
+        const errors = await calculateVariants();
+        // Also if only some variants failed: the results of the others are kept, but the teacher must know why.
+        if (errors.length) throw errors[0];
       },
       (e) => (e instanceof SolverLoadError ? t('alloc.solverLoadError') : null) ?? reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
     );
-    progress.finish(ok && !variantMissing());
-    running = false;
+    progress.finish(ok);
   }
 
-  // Advanced (MATWA tools): the same steps, one at a time.
-  const prepare = () =>
-    advanced.run(async () => {
-      algs = null;
-      runState = {};
-      notice = null;
-      await buildInstance();
-    }, reasonMessage('instance'));
-  const check = () =>
-    advanced.run(async () => {
-      algs = await checkInstance(config.matwsUrl, inst!.text);
-      selected = Object.fromEntries(Object.keys(algs).map((k) => [k, true]));
-    }, (e) => t('matching.matwsError', { msg: errorText(e) }));
-  const runSelected = () =>
-    advanced.run(async () => {
-      notice = null;
-      fresh = new Set();
-      progress.start();
-      let ok = false;
-      try {
-        ok = !(await runAlgorithms(Object.keys(algs ?? {}).filter((a) => selected[a]))).length;
-      } finally {
-        progress.finish(ok);
-      }
-    });
+  // Advanced: the input data, to check it with MATWA by hand and paste the result.
+  const prepare = () => advanced.run(buildInstance, reasonMessage('instance'));
 
   let showText = $state(false);
   let pasteOpen = $state(false);
@@ -242,7 +144,7 @@
   let pasteAlg = $state('');
   async function submitPaste() {
     const ok = await paste.run(
-      () => saveAllocation('paste', pasteAlg.trim() || t('matching.pasted'), pasteText, {}),
+      () => saveAllocation('paste', pasteAlg.trim() || t('matching.pasted'), pasteText),
       (e) => (e instanceof ParseError ? t('matching.parseError', { msg: e.message }) : null),
     );
     if (ok) {
@@ -288,7 +190,7 @@
   /** Answers that were added or changed after the allocation was calculated. */
   const changedSince = (a: AllocationDto) => subs.filter((s) => s.updatedAt > a.createdAt).length;
   const time = (ms: number) => formatDate(ms, i18n.locale, survey.timezone);
-  /** Alternatives are named by what they are good at; the MATWA algorithm is a muted detail. */
+  /** Alternatives are named by what they are good at; where they come from is a muted detail. */
   const labels = $derived(allocationLabels(data.allocations));
   const nameOf = (a: AllocationDto): string => allocationName(a, labels, t);
   const explain = (a: AllocationDto): string | null => {
@@ -302,7 +204,7 @@
     }
     if (a.source === 'paste') return t('alloc.origin.paste') + (a.algorithm ? ` · ${a.algorithm}` : '');
     if (isLocalAlgorithm(a.algorithm)) return t('alloc.origin.local');
-    return `MATWA: ${a.algorithm}`;
+    return `MATWA: ${a.algorithm}`; // calculated before the app did it itself
   };
 
   // ------------------------------------------------------------------ actions
@@ -415,8 +317,8 @@
   <StepIntro kicker={t('steps.stepN', { n: 3 })} title={t('steps.allocate')} text={t('alloc.intro')}>
     {#if survey.effectiveState === 'open'}<p class="mt-2 max-w-3xl text-neutral-700 dark:text-neutral-300">{t('alloc.interim')}</p>{/if}
     {#snippet actions()}
-      <button class="btn-primary btn-lg" onclick={calculate} disabled={calc.busy || advanced.busy || running || !canCalculate}>
-        {running || calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
+      <button class="btn-primary btn-lg" onclick={calculate} disabled={calc.busy || advanced.busy || !canCalculate}>
+        {calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
       </button>
       {#if ro}<span class="max-w-md text-sm text-neutral-600 dark:text-neutral-400">{t('demo.calculated')}</span>
       {:else if !canCalculate}<span class="text-sm text-neutral-600 dark:text-neutral-400">{activeProjects.length ? t('alloc.needAnswers') : t('alloc.needOptions')}</span>{/if}
@@ -426,7 +328,6 @@
   {#if progress.startedAt !== null}<div bind:this={panel}><CalcProgressPanel {progress} /></div>{/if}
   {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
   {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
-  {#if notice && !calc.busy && !calc.error}<p class="alert-info" role="status">{t(`alloc.notice.${notice}`)}</p>{/if}
   {#if randomIds.size}<p class="alert-info">{t('alloc.randomHint', { n: randomIds.size })}</p>{/if}
   {#if noValid.length}
     <p class="alert-warn">{t('matching.excludedHint', { names: noValid.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
@@ -465,7 +366,7 @@
     <div class="mt-4 space-y-4 border-l-2 border-neutral-300 pl-4 text-sm dark:border-neutral-700">
       <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.advancedHint')}</p>
       <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || calc.busy || running || !activeProjects.length || !anyRanked}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
+        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || calc.busy || !activeProjects.length || !anyRanked}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
         {#if inst}
           <button class="btn-secondary btn-sm" onclick={() => (showText = !showText)}>{showText ? t('common.hide') : t('matching.showText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => copyText(inst!.text)}>{t('matching.copyText')}</button>
@@ -480,27 +381,6 @@
           <pre class="max-h-72 min-w-0 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{inst.text}</pre>
           <pre class="max-h-72 min-w-0 overflow-auto rounded-md bg-neutral-100 p-3 text-xs dark:bg-neutral-800">{legend}</pre>
         </div>
-      {/if}
-      {#if inst}
-        {#if !algs}
-          <button class="btn-secondary btn-sm" onclick={check} disabled={advanced.busy || calc.busy}>{t('matching.check')}</button>
-        {:else}
-          <fieldset class="space-y-2">
-            <legend class="label">{t('matching.algorithms')}</legend>
-            {#each Object.entries(algs) as [name, desc] (name)}
-              <label class="flex items-start gap-2">
-                <input type="checkbox" class="mt-1" bind:checked={selected[name]} disabled={running} />
-                <span class="flex-1"><span class="font-medium">{name}</span><br /><span class="text-xs text-neutral-500">{desc}</span></span>
-                {#if runState[name]}
-                  <span class="text-xs {runState[name].status === 'error' ? 'text-red-600 dark:text-red-400' : runState[name].status === 'done' ? 'text-emerald-600 dark:text-emerald-400' : 'text-neutral-500'}">
-                    {runState[name].status === 'running' ? t('matching.running') : runState[name].status === 'done' ? '✓ ' + t('matching.done') : '✕ ' + runState[name].message}
-                  </span>
-                {/if}
-              </label>
-            {/each}
-          </fieldset>
-          <button class="btn-secondary btn-sm" onclick={runSelected} disabled={advanced.busy || calc.busy || running || ro || !Object.values(selected).some(Boolean)}>{running ? t('matching.running') : t('matching.run')}</button>
-        {/if}
       {/if}
       {#if advanced.error}<p class="alert-error" role="alert">{advanced.error}</p>{/if}
       <p class="hint">{t('matching.privacy')}</p>
@@ -543,7 +423,7 @@
     {#if a.stale}
       <p class="mt-2 text-sm text-amber-900 dark:text-amber-300">
         {changed ? t('alloc.staleChanged', { n: changed }) : t('alloc.staleOther')}
-        <button class="link ml-1" disabled={running || calc.busy || advanced.busy || !canCalculate} onclick={calculate}>{t('alloc.recalculate')}</button>
+        <button class="link ml-1" disabled={calc.busy || advanced.busy || !canCalculate} onclick={calculate}>{t('alloc.recalculate')}</button>
       </p>
     {/if}
   </li>

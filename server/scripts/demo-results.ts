@@ -1,40 +1,25 @@
 /**
- * Runs every MATWA algorithm on the demo survey's rankings (src/demo/content.ts) and stores the results in
- * src/demo/matwa.json, from which the demo survey is seeded without calling MATWA at startup.
- * Run after changing the demo's options, capacities or rankings: `pnpm --filter ./server run demo:matwa`.
+ * Calculates the allocations of the demo survey (src/demo/content.ts) with the app's own solver and stores them in
+ * src/demo/results.json, from which the demo survey is seeded: the server itself never calculates allocations.
+ * Run after changing the demo's options, capacities or rankings: `pnpm --filter ./server run demo:results`.
  */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildInstance, encodeInstance, extractMatching, MATWS_DEFAULT_URL, MATWS_PROBLEM_CLASS, parseMatching, rankProfile } from '@matwa/shared';
-import { DEMO_ALGORITHMS, DEMO_MANUAL_BASE, DEMO_OPTIONS, DEMO_STUDENTS, demoInstanceInput } from '../src/demo/content';
-import type { DemoMatwaFixture } from '../src/demo/seed';
-
-const BASE = process.env.MATWS_URL || MATWS_DEFAULT_URL;
-
-async function post(path: string, body: unknown): Promise<unknown> {
-  for (let attempt = 1; ; attempt++) {
-    const res = await fetch(new URL(path, BASE), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    if (res.ok) return res.json();
-    if (attempt >= 4 || res.status < 500) throw new Error(`${path}: HTTP ${res.status}`);
-    await new Promise((r) => setTimeout(r, 2000 * attempt));
-  }
-}
+import loadHighs from 'highs';
+import { buildInstance, parseMatching, rankProfile } from '@matwa/shared';
+import { LOCAL_ALGORITHMS, solveInstance } from '../../web/src/lib/localSolver';
+import { DEMO_MANUAL_BASE, DEMO_OPTIONS, DEMO_STUDENTS, demoInstanceInput } from '../src/demo/content';
+import type { DemoResults } from '../src/demo/seed';
 
 const input = demoInstanceInput();
 const built = buildInstance(input);
 const rankings = new Map(input.students.map((s) => [s.submissionId, s.ranking]));
-const check = (await post('check-file', { problemClass: MATWS_PROBLEM_CLASS, fileContents: encodeInstance(built.text) })) as {
-  status: string;
-  availableAlgs: Record<string, string>;
-};
-if (check.status !== 'success') throw new Error('MATWA rejected the instance');
-for (const a of DEMO_ALGORITHMS) if (!(a in check.availableAlgs)) throw new Error(`MATWA no longer offers ${a}`);
+const highs = await loadHighs();
 
-const results: DemoMatwaFixture['results'] = [];
+const results: DemoResults['results'] = [];
 const assignmentsOf = new Map<string, Map<number, number>>();
-for (const algorithm of DEMO_ALGORITHMS) {
-  const raw = await post('run-algorithms', { problemClass: MATWS_PROBLEM_CLASS, algorithms: algorithm, fileContents: [encodeInstance(built.text)] });
-  const { text, stats } = extractMatching(raw);
+for (const { name: algorithm, goal } of LOCAL_ALGORITHMS) {
+  const text = solveInstance(highs, built.text, goal);
   const parsed = parseMatching(text, built.studentMap, built.projectMap);
   assignmentsOf.set(algorithm, parsed.assigned);
   const profile = rankProfile(
@@ -42,7 +27,7 @@ for (const algorithm of DEMO_ALGORITHMS) {
     rankings,
   );
   console.log(algorithm.padEnd(36), JSON.stringify(profile.profile), 'unmatched', profile.unmatched, 'avg', profile.averageRank?.toFixed(3));
-  results.push({ algorithm, text, stats });
+  results.push({ algorithm, text });
 }
 
 // The teacher's adjustment: get the worst-off student of the base result a better place, moving at most one other
@@ -86,5 +71,5 @@ const active = DEMO_OPTIONS.filter((o) => !o.withdrawn);
 const manual = (best as { moves: [number, number][] }).moves.map(([sid, pid]) => ({ name: DEMO_STUDENTS[sid - 1]!.name, option: active[pid - 1]!.key }));
 console.log('manual adjustment', manual);
 
-const fixture: DemoMatwaFixture = { instanceText: built.text, results, manual };
-writeFileSync(resolve(import.meta.dirname, '../src/demo/matwa.json'), JSON.stringify(fixture, null, 2) + '\n');
+const fixture: DemoResults = { instanceText: built.text, results, manual };
+writeFileSync(resolve(import.meta.dirname, '../src/demo/results.json'), JSON.stringify(fixture, null, 2) + '\n');

@@ -1,4 +1,4 @@
-/** Runs the solver off the main thread: a survey with 1000 answers takes several seconds. See solverClient.ts. */
+/** Runs the solver off the main thread: large surveys take several seconds, on phones much longer. See solverClient.ts. */
 import loadHighs from 'highs';
 import wasmUrl from 'highs/runtime?url';
 import { solveInstance } from './localSolver';
