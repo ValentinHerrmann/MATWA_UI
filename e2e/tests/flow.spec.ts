@@ -380,8 +380,8 @@ const MATWS = 'https://matws.optimalmatching.com/**';
 
 const MATWA_ALGORITHMS = ['Stable (Student Optimal)', 'Generous (1-sided preferences)', 'Cost-Optimal (1-sided preferences)', 'Greedy (1-sided preferences)'];
 
-/** Answers like MATWA. `check` delays the first answer; `run` may delay an algorithm or return false to drop the connection. */
-async function mockMatwa(page: Page, { check, run }: { check?: () => Promise<void>; run?: (algorithm: string) => boolean | Promise<boolean> }) {
+/** Answers like MATWA. `check` delays the first answer; `run` may delay an algorithm return false to drop the connection or 'failure' to report an error. */
+async function mockMatwa(page: Page, { check, run }: { check?: () => Promise<void>; run?: (algorithm: string) => boolean | 'failure' | Promise<boolean | 'failure'> }) {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type' };
   await page.route(MATWS, async (route) => {
     const request = route.request();
@@ -392,7 +392,9 @@ async function mockMatwa(page: Page, { check, run }: { check?: () => Promise<voi
       return route.fulfill({ headers, json: { status: 'success', statusText: null, availableAlgs } });
     }
     const body = request.postDataJSON() as { algorithms: string; fileContents: string[] };
-    if (run && !(await run(body.algorithms))) return route.abort();
+    const answer = run ? await run(body.algorithms) : true;
+    if (!answer) return route.abort();
+    if (answer === 'failure') return route.fulfill({ headers, json: [{ status: 'failure', description: 'Algorithm failed' }] });
     const text = firstFreeChoice(decodeURI(body.fileContents[0]!));
     return route.fulfill({ headers, json: [{ status: 'success', matchings: [{ statsToDisplay: {}, statsToExpand: { Matching: text } }] }] });
   });
@@ -443,6 +445,42 @@ test('shows the progress live while MATWA calculates', async ({ page, browser })
   await shot(page, 'admin-allocate-progress-phone');
   answerGenerous();
   await expect(panel.getByRole('heading')).toHaveText(/variants calculated: 4$/);
+  expect(errors).toEqual([]);
+});
+
+test('says so when a variant fails, and counts excluded people like the saved result', async ({ page, browser }) => {
+  const errors = watchConsole(page);
+  await mockMatwa(page, { run: (algorithm) => (algorithm.startsWith('Stable') ? true : 'failure') });
+  await surveyToAllocate(page, browser, 'Partly failed');
+  // Stud Two only chose P1 and is excluded once it is withdrawn.
+  const sections = page.getByRole('navigation', { name: 'Sections' });
+  await sections.getByRole('link', { name: /Options/ }).click();
+  await page.getByRole('row', { name: /P1/ }).getByRole('button', { name: 'Withdraw' }).click();
+  await expect(page.getByText('Withdrawn', { exact: true })).toBeVisible();
+  await sections.getByRole('link', { name: /Allocate/ }).click();
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+
+  const panel = page.getByTestId('calc-progress');
+  await expect(panel.getByRole('heading')).toHaveText('Not everything could be calculated');
+  await expectVariants(page, ['done', 'failed', 'failed', 'failed']);
+  await expect(page.getByRole('img', { name: /Without a place: 2$/ })).toHaveCount(2); // in the panel and in the results
+
+  // The advanced tools cannot interfere while the next calculation is still collecting answers.
+  await page.getByText('Advanced: MATWA tools').click();
+  const runSelected = page.getByRole('button', { name: 'Run selected' });
+  await expect(runSelected).toBeEnabled();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/instance', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.getByRole('button', { name: 'Recalculate' }).first().click();
+  await expectSteps(page, { prepare: 'running' });
+  await expect(runSelected).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Rebuild' })).toBeDisabled();
+  release();
+  await expectVariants(page, ['done', 'failed', 'failed', 'failed']);
   expect(errors).toEqual([]);
 });
 

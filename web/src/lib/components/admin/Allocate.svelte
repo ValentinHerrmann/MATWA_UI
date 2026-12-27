@@ -47,6 +47,8 @@
   const progress = new CalcProgress();
   onDestroy(() => progress.stopTicker());
   let panel = $state<HTMLElement>();
+  /** A variant failed although MATWA (or the solver) was available, so nothing replaces it. */
+  let incomplete = false;
   /** Shown when MATWA did not (fully) do the last calculation. */
   let notice = $state<'local' | 'partial' | null>(null);
   /** Ids of the results of the last calculation, marked as new. */
@@ -74,7 +76,8 @@
       matwaStats: stats,
       ...(raw !== undefined ? { rawResult: raw } : {}),
     });
-    return rankProfile(assignments, rankings);
+    // Like the server's statistics: excluded people count as without a place.
+    return rankProfile([...assignments, ...inst.excluded.map((e) => ({ submissionId: e.submissionId, projectId: null }))], rankings);
   }
 
   async function runMatwa(algorithm: string) {
@@ -109,6 +112,7 @@
         }
       }
       const unreachable = errors.some(isUnreachable);
+      if (errors.length && !unreachable) incomplete = true;
       progress.endStep(step, unreachable || errors.length === list.length ? 'failed' : 'done', unreachable);
       await data.reloadAllocations();
       fresh = new Set([...fresh, ...data.allocations.map((a) => a.id).filter((id) => !before.has(id))]);
@@ -166,6 +170,7 @@
     runState = {};
     notice = null;
     fresh = new Set();
+    incomplete = false;
     progress.start();
     // "Recalculate" is also offered further down the page.
     void tick().then(() => panel?.scrollIntoView({ block: 'nearest' }));
@@ -180,7 +185,7 @@
       },
       (e) => (e instanceof SolverLoadError ? t('alloc.solverLoadError') : null) ?? reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
     );
-    progress.finish(ok);
+    progress.finish(ok && !incomplete);
     running = false;
   }
 
@@ -362,7 +367,7 @@
   <StepIntro kicker={t('steps.stepN', { n: 3 })} title={t('steps.allocate')} text={t('alloc.intro')}>
     {#if survey.effectiveState === 'open'}<p class="mt-2 max-w-3xl text-neutral-700 dark:text-neutral-300">{t('alloc.interim')}</p>{/if}
     {#snippet actions()}
-      <button class="btn-primary btn-lg" onclick={calculate} disabled={calc.busy || running || !canCalculate}>
+      <button class="btn-primary btn-lg" onclick={calculate} disabled={calc.busy || advanced.busy || running || !canCalculate}>
         {running || calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
       </button>
       {#if ro}<span class="max-w-md text-sm text-neutral-600 dark:text-neutral-400">{t('demo.calculated')}</span>
@@ -411,7 +416,7 @@
     <div class="mt-4 space-y-4 border-l-2 border-neutral-300 pl-4 text-sm dark:border-neutral-700">
       <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.advancedHint')}</p>
       <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || running || !activeProjects.length || !subs.length}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
+        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || calc.busy || running || !activeProjects.length || !subs.length}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
         {#if inst}
           <button class="btn-secondary btn-sm" onclick={() => (showText = !showText)}>{showText ? t('common.hide') : t('matching.showText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => copyText(inst!.text)}>{t('matching.copyText')}</button>
@@ -429,7 +434,7 @@
       {/if}
       {#if inst}
         {#if !algs}
-          <button class="btn-secondary btn-sm" onclick={check} disabled={advanced.busy}>{t('matching.check')}</button>
+          <button class="btn-secondary btn-sm" onclick={check} disabled={advanced.busy || calc.busy}>{t('matching.check')}</button>
         {:else}
           <fieldset class="space-y-2">
             <legend class="label">{t('matching.algorithms')}</legend>
@@ -445,7 +450,7 @@
               </label>
             {/each}
           </fieldset>
-          <button class="btn-secondary btn-sm" onclick={runSelected} disabled={running || ro || !Object.values(selected).some(Boolean)}>{running ? t('matching.running') : t('matching.run')}</button>
+          <button class="btn-secondary btn-sm" onclick={runSelected} disabled={advanced.busy || calc.busy || running || ro || !Object.values(selected).some(Boolean)}>{running ? t('matching.running') : t('matching.run')}</button>
         {/if}
       {/if}
       {#if advanced.error}<p class="alert-error" role="alert">{advanced.error}</p>{/if}
@@ -489,7 +494,7 @@
     {#if a.stale}
       <p class="mt-2 text-sm text-amber-900 dark:text-amber-300">
         {changed ? t('alloc.staleChanged', { n: changed }) : t('alloc.staleOther')}
-        <button class="link ml-1" disabled={running || calc.busy || !canCalculate} onclick={calculate}>{t('alloc.recalculate')}</button>
+        <button class="link ml-1" disabled={running || calc.busy || advanced.busy || !canCalculate} onclick={calculate}>{t('alloc.recalculate')}</button>
       </p>
     {/if}
   </li>
