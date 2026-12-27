@@ -56,7 +56,7 @@
   </main>
   <footer class="no-print border-t border-neutral-200 text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
     <div class="flex w-full flex-wrap items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
-      <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">{t('app.footer')}</a>
+      <span>{t('app.footer')}</span>
       <nav class="flex flex-wrap gap-x-4 gap-y-2" aria-label={t('legal.imprint')}>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/impressum">{t('legal.imprint')}</a>
         <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/datenschutz">{t('legal.privacy')}</a>

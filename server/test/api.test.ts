@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { extractMatching, parseMatching } from '@matwa/shared';
+import { parseMatching } from '@matwa/shared';
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '../src/config';
 import { Client, createSurvey, createTestContext, json, openSurvey, ORIGIN, resultsClient, studentClient, studentSubmit, surveyBody, type TestCtx } from './helpers';
@@ -25,9 +25,9 @@ describe('health & config', () => {
   it('sets security headers', async () => {
     const res = await new Client(ctx).get('/api/health');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
-    expect(res.headers.get('content-security-policy')).toContain("connect-src 'self' https://matws.optimalmatching.com");
+    expect(res.headers.get('content-security-policy')).toContain("connect-src 'self';");
     expect(res.headers.get('content-security-policy')).toContain("img-src 'self' data: blob: https:");
-    // WebAssembly for the fallback solver, but no JavaScript eval.
+    // WebAssembly for the solver, but no JavaScript eval.
     expect(res.headers.get('content-security-policy')).toMatch(/script-src 'self' 'wasm-unsafe-eval' /);
     expect(res.headers.get('content-security-policy')).not.toContain("'unsafe-eval'");
     expect(res.headers.get('x-frame-options')).toBe('DENY');
@@ -364,11 +364,11 @@ describe('matching, publishing and results', () => {
     expect((await admin.del(`/api/admin/${slug}/allocations/${allocDto.id}`)).status).toBe(204);
   });
 
-  it('works with the real MATWS response fixture shape', async () => {
+  it('accepts a real MATWA result', async () => {
     const { admin, slug } = await setup();
     const inst = await json(await admin.post(`/api/admin/${slug}/instance`, { seed: 'fixture' }));
     const fixture = JSON.parse(readFileSync(new URL('../../packages/shared/test/fixtures/matws-greedy.json', import.meta.url), 'utf8'));
-    const { text } = extractMatching(fixture);
+    const text: string = fixture[0].matchings[0].statsToExpand.Matching;
     // fixture instance has 4 students & 3 projects like ours; capacities differ, so just check parse+store path
     const parsed = parseMatching(text, inst.studentMap, inst.projectMap);
     expect(parsed.matchedLines).toBe(4);

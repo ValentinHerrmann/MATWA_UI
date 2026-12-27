@@ -52,7 +52,7 @@ export function createApp(deps: AppDeps): Hono {
     shell = readFileSync(join(staticRoot, 'index.html'), 'utf8');
     scriptHashes = inlineScriptHashes(shell);
   }
-  const csp = appCsp(config, scriptHashes);
+  const csp = appCsp(scriptHashes);
   const baseHeaders = baseSecurityHeaders();
 
   // Security headers for everything; routes may override CSP (files).

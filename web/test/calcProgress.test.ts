@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 it('follows a normal run and folds afterwards', () => {
-  p.beginStep('matwa', ['A', 'B']);
+  p.beginStep('browser', ['A', 'B']);
   expect(statuses(p.variants)).toEqual(['waiting', 'waiting']);
   p.beginVariant('A');
   vi.advanceTimersByTime(2500);
@@ -27,42 +27,21 @@ it('follows a normal run and folds afterwards', () => {
   expect(p.variants[0]!.profile).toEqual(profile);
   p.beginVariant('B');
   p.endVariant('B', profile);
-  p.endStep('matwa');
+  p.endStep('browser');
   expect(p.expanded).toBe(true);
   p.finish(true);
   expect([p.running, p.failed, p.expanded, p.seconds(p)]).toEqual([false, false, false, 4]);
 });
 
-it('counts down one limit over all attempts while MATWA is down', () => {
-  p.beginStep('contact');
-  vi.advanceTimersByTime(100); // between two ticks
-  const deadline = Date.now() + 10_000;
-  p.attempt(null, { attempt: 1, attempts: 3, deadline });
-  expect(p.secondsLeft(p.steps[0]!.wait!)).toBe(10);
-  vi.advanceTimersByTime(4000);
-  p.attempt(null, { attempt: 2, attempts: 3, deadline });
-  const wait = p.steps[0]!.wait!;
-  expect([wait.attempt, p.secondsLeft(wait), p.used(wait)]).toEqual([2, 6, 0.4]);
-  vi.advanceTimersByTime(20_000);
-  expect([p.secondsLeft(wait), p.used(wait)]).toEqual([0, 1]);
-  p.endStep('contact', 'failed', true);
-  expect(p.steps[0]).toMatchObject({ status: 'failed', unreachable: true, wait: null });
-});
-
-it('keeps failed and skipped variants when MATWA fails halfway', () => {
-  p.beginStep('matwa', ['A', 'B', 'C']);
+it('keeps the results next to a failed variant, and skips what an error leaves undone', () => {
+  p.beginStep('browser', ['A', 'B', 'C']);
   p.beginVariant('A');
   p.endVariant('A', profile);
   p.beginVariant('B');
   p.endVariant('B', null);
-  p.endStep('matwa', 'failed', true);
-  p.beginStep('browser', ['B2']);
-  p.beginVariant('B2');
-  p.endVariant('B2', profile);
-  p.endStep('browser');
-  p.finish(true);
-  expect(statuses(p.of('matwa'))).toEqual(['done', 'failed', 'skipped']);
-  expect(statuses(p.steps)).toEqual(['failed', 'done']);
+  p.finish(false);
+  expect(statuses(p.of('browser'))).toEqual(['done', 'failed', 'skipped']);
+  expect([p.steps[0]!.status, p.expanded]).toEqual(['failed', true]);
 });
 
 it('marks the interrupted step, stays open and stops ticking after an error', () => {

@@ -116,14 +116,13 @@ export function createTurnstileVerifier(config: Config, fetchImpl: typeof fetch 
 // Security headers
 // ---------------------------------------------------------------------------------------------
 
-export function appCsp(config: Config, scriptHashes: string[]): string {
-  const matws = new URL(config.matwsUrl).origin;
+export function appCsp(scriptHashes: string[]): string {
   const hashes = scriptHashes.map((h) => `'${h}'`).join(' ');
   return [
     "default-src 'self'",
     // 'wasm-unsafe-eval' allows compiling WebAssembly (the HiGHS solver, web/src/lib/localSolver.ts), not JavaScript eval.
     `script-src 'self' 'wasm-unsafe-eval' ${hashes} https://challenges.cloudflare.com`.replace(/\s+/g, ' '),
-    `connect-src 'self' ${matws}`,
+    "connect-src 'self'",
     "frame-src 'self' https://challenges.cloudflare.com",
     "img-src 'self' data: blob: https:",
     "style-src 'self' 'unsafe-inline'",

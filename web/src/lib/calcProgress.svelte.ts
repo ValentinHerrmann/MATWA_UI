@@ -1,14 +1,9 @@
 import type { RankProfile } from '@matwa/shared';
-import type { Attempt } from './matws';
 
-/** `contact` asks MATWA which methods fit, `matwa` runs them; `solver` loads the fallback, `browser` runs it. */
-export type StepId = 'prepare' | 'contact' | 'matwa' | 'solver' | 'browser';
+/** `prepare` collects the answers, `solver` loads the solver, `browser` runs it. */
+export type StepId = 'prepare' | 'solver' | 'browser';
 export type ProgressStatus = 'waiting' | 'running' | 'done' | 'failed' | 'skipped';
 
-/** An answer from MATWA that is being waited for. */
-export interface Wait extends Attempt {
-  since: number;
-}
 /** How many people got which choice; `random`: how many of the unranked asked for a random option. */
 export interface VariantResult extends RankProfile {
   random: number;
@@ -17,12 +12,9 @@ interface Timed {
   status: ProgressStatus;
   startedAt: number | null;
   endedAt: number | null;
-  wait: Wait | null;
 }
 export interface ProgressStep extends Timed {
   id: StepId;
-  /** The step failed because MATWA cannot be used right now. */
-  unreachable: boolean;
 }
 export interface ProgressVariant extends Timed {
   step: StepId;
@@ -30,7 +22,7 @@ export interface ProgressVariant extends Timed {
   profile: VariantResult | null;
 }
 
-const timed = (status: ProgressStatus): Timed => ({ status, startedAt: status === 'running' ? Date.now() : null, endedAt: null, wait: null });
+const timed = (status: ProgressStatus): Timed => ({ status, startedAt: status === 'running' ? Date.now() : null, endedAt: null });
 
 /** What a calculation is doing, for display only. Times come from timestamps; the ticker just refreshes `now`. */
 export class CalcProgress {
@@ -79,16 +71,14 @@ export class CalcProgress {
   }
 
   beginStep(id: StepId, algorithms: readonly string[] = []) {
-    this.steps.push({ id, unreachable: false, ...timed('running') });
+    this.steps.push({ id, ...timed('running') });
     this.variants.push(...algorithms.map((algorithm) => ({ step: id, algorithm, profile: null, ...timed('waiting') })));
   }
 
-  endStep(id: StepId, status: 'done' | 'failed' = 'done', unreachable = false) {
+  endStep(id: StepId, status: 'done' | 'failed' = 'done') {
     const step = this.steps.find((s) => s.id === id);
     if (!step) return;
     this.#end(step, status);
-    step.unreachable = unreachable;
-    for (const v of this.of(id)) if (v.status === 'waiting') v.status = 'skipped';
   }
 
   beginVariant(algorithm: string) {
@@ -103,20 +93,6 @@ export class CalcProgress {
     this.#end(v, profile ? 'done' : 'failed');
   }
 
-  /** MATWA is asked (again); `algorithm` is null for the contact step. */
-  attempt(algorithm: string | null, attempt: Attempt) {
-    const x = this.#waiting(algorithm);
-    // Without waiting for the next tick, or the countdown would start above the limit.
-    this.now = Date.now();
-    if (x) x.wait = { ...attempt, since: x.wait?.since ?? this.now };
-  }
-
-  /** MATWA has answered; what remains is saving the result. */
-  answered(algorithm: string | null) {
-    const x = this.#waiting(algorithm);
-    if (x) x.wait = null;
-  }
-
   of(step: StepId) {
     return this.variants.filter((v) => v.step === step);
   }
@@ -126,24 +102,11 @@ export class CalcProgress {
     return x.startedAt === null ? 0 : Math.max(0, Math.floor(((x.endedAt ?? this.now) - x.startedAt) / 1000));
   }
 
-  secondsLeft(wait: Wait): number {
-    return Math.max(0, Math.ceil((wait.deadline - this.now) / 1000));
-  }
-
-  /** Share of the time limit that is used up, 0 to 1. */
-  used(wait: Wait): number {
-    return Math.min(1, Math.max(0, (this.now - wait.since) / Math.max(1, wait.deadline - wait.since)));
-  }
-
   #variant(algorithm: string) {
     return this.variants.find((v) => v.algorithm === algorithm);
-  }
-  #waiting(algorithm: string | null): Timed | undefined {
-    return algorithm === null ? this.steps.find((s) => s.id === 'contact') : this.#variant(algorithm);
   }
   #end(x: Timed, status: ProgressStatus) {
     x.status = status;
     x.endedAt = Date.now();
-    x.wait = null;
   }
 }

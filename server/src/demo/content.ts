@@ -3,17 +3,16 @@ import type { DemoLang } from './registry';
 
 /**
  * Content of the read-only demo survey. Bump DEMO_CONTENT_VERSION after any change: running servers then replace their
- * demo surveys. After changing options, capacities or rankings, regenerate the MATWA results with
- * `pnpm --filter ./server run demo:matwa` (a unit test fails while they do not match).
+ * demo surveys. After changing options, capacities or rankings, calculate the results again with
+ * `pnpm --filter ./server run demo:results` (a unit test fails while they do not match).
  *
  * The rankings are chosen to be realistic (most students want the same three workshops, so at most half can get their
- * first choice) and so that MATWA's algorithms disagree without a clear winner: Greedy gives the most first choices but
- * sends three students to their 4th choice, Generous sends nobody below a 3rd choice but gives fewer first choices,
- * Cost-optimal lies in between, and the lottery-based Stable algorithms place some students on an option they
- * did not choose (one of the places left, drawn at random).
+ * first choice) and so that the variants disagree without a clear winner: Greedy gives the most first choices but
+ * sends three students to their 4th choice, Generous sends nobody below a 3rd choice but gives fewer first choices, and
+ * Cost-optimal lies in between.
  */
-export const DEMO_CONTENT_VERSION = 3;
-/** Seed of the student lottery for the stored MATWA results. */
+export const DEMO_CONTENT_VERSION = 4;
+/** Seed of the student lottery for the stored results. */
 export const DEMO_SEED = 'demo-v2';
 
 type L = Record<DemoLang, string>;
@@ -345,7 +344,7 @@ Please **do not bring your own kits**.`,
   },
 ];
 
-/** In this order they are entered; the order fixes the submission ids and with them MATWA's student numbers. */
+/** In this order they are entered; the order fixes the submission ids and with them the student numbers in the instance. */
 export const DEMO_STUDENTS: DemoStudent[] = [
   { name: 'Lena Huber', ranking: ['A', 'C', 'B'], via: 'student' },
   { name: 'Jonas Becker', ranking: ['A', 'C', 'B'], via: 'student' },
@@ -408,18 +407,10 @@ export const DEMO_STUDENTS: DemoStudent[] = [
   { name: 'Moritz Zimmermann', ranking: ['A', 'B', 'G', 'D'], via: 'import' },
 ];
 
-/** Order in which the stored MATWA results are saved; the dashboard lists the newest first. */
-export const DEMO_ALGORITHMS = [
-  'Stable (Student Optimal)',
-  'Stable (Lecturer Optimal)',
-  'Generous (1-sided preferences)',
-  'Cost-Optimal (1-sided preferences)',
-  'Greedy (1-sided preferences)',
-] as const;
 /** The teacher's own adjustment is based on this result. */
-export const DEMO_MANUAL_BASE = 'Greedy (1-sided preferences)';
+export const DEMO_MANUAL_BASE = 'Greedy (HiGHS, browser)';
 
-/** Rankings as MATWA sees them: active options in display order, students in entry order (ids 1..n). */
+/** Rankings as the solver sees them: active options in display order, students in entry order (ids 1..n). */
 export function demoInstanceInput(seed = DEMO_SEED) {
   const active = DEMO_OPTIONS.filter((o) => !o.withdrawn);
   const projects = active.map((o, i) => ({ projectId: i + 1, capacity: o.capacity }));

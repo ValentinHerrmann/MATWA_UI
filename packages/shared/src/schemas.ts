@@ -24,6 +24,7 @@ export const RESULTS_MODES = ['private', 'public', 'code'] as const;
 export type ResultsMode = (typeof RESULTS_MODES)[number];
 export const FILE_VISIBILITIES = ['survey_page', 'results', 'both'] as const;
 export type FileVisibility = (typeof FILE_VISIBILITIES)[number];
+/** 'matws': calculated by the app, today in the browser, formerly by MATWA's web service. The value is stored, so it keeps its name. */
 export const ALLOCATION_SOURCES = ['matws', 'paste', 'manual'] as const;
 export type AllocationSource = (typeof ALLOCATION_SOURCES)[number];
 
@@ -233,6 +234,7 @@ export const createAllocationSchema = z.object({
   source: z.enum(ALLOCATION_SOURCES),
   parentId: id.nullable().optional(),
   label: z.string().max(200).nullable().optional(),
+  /** MATWA's own figures and answer. Results of its web service had them; the browser's solver has none. */
   matwaStats: z.record(z.string().max(200), z.string().max(2000)).optional(),
   rawResult: z.unknown().optional(),
   assignments: z.array(assignmentSchema).max(10_000),
@@ -410,7 +412,6 @@ export interface InstanceDto {
 export interface PublicConfigDto {
   turnstileSiteKey: string | null;
   creationKeyRequired: boolean;
-  matwsUrl: string;
   limits: {
     fileWarnBytes: number;
     fileMaxBytes: number;

@@ -28,18 +28,18 @@ import {
   DEMO_SURVEY,
   type DemoFile,
 } from './content';
-import fixtureJson from './matwa.json';
+import fixtureJson from './results.json';
 import { DEMO_LANGS, readDemoRegistry, writeDemoRegistry, type DemoLang, type DemoRegistry } from './registry';
 
-/** Stored MATWA results for the demo (written by scripts/demo-matwa.ts). */
-export interface DemoMatwaFixture {
+/** Stored results for the demo (written by scripts/demo-results.ts). */
+export interface DemoResults {
   /** The instance the results belong to; seeding checks that the survey still produces exactly this text. */
   instanceText: string;
-  results: { algorithm: string; text: string; stats: Record<string, string> }[];
+  results: { algorithm: string; text: string }[];
   /** The teacher's adjustment of the DEMO_MANUAL_BASE result: these students move to these options. */
   manual: { name: string; option: string }[];
 }
-const fixture = fixtureJson as DemoMatwaFixture;
+const fixture: DemoResults = fixtureJson;
 
 /** Re-seed this long before the demo's deadline, so the demo survey always shows an open survey. */
 const RESEED_BEFORE_DEADLINE_MS = 7 * DAY_MS;
@@ -182,10 +182,10 @@ export async function seedDemoSurvey(deps: AppDeps, lang: DemoLang): Promise<Dem
     const subId = new Map(subs.map((s) => [s.name, s.id]));
     for (const s of DEMO_STUDENTS.filter((x) => x.unlocked)) await admin.patch(`${base}/submissions/${subId.get(s.name)}`, { locked: false });
 
-    // The stored MATWA results, then the teacher's adjustment of one of them.
+    // The stored results, then the teacher's adjustment of one of them.
     clock.t = realNow - DAY_MS;
     const inst = await admin.post<InstanceDto>(`${base}/instance`, { seed: DEMO_SEED });
-    if (inst.text !== fixture.instanceText) throw new Error('demo seed: matwa.json does not match the demo content; run `pnpm --filter ./server run demo:matwa`');
+    if (inst.text !== fixture.instanceText) throw new Error('demo seed: results.json does not match the demo content; run `pnpm --filter ./server run demo:results`');
     const ids = new Map<string, number>();
     for (const r of fixture.results) {
       clock.t += 60_000;
@@ -202,7 +202,6 @@ export async function seedDemoSurvey(deps: AppDeps, lang: DemoLang): Promise<Dem
           projects: DEMO_OPTIONS.filter((o) => !o.withdrawn).map((o) => ({ projectId: projectId.get(o.key)!, capacity: o.capacity })),
           seed: inst.seed,
         }),
-        matwaStats: r.stats,
       });
       ids.set(r.algorithm, a.id);
     }

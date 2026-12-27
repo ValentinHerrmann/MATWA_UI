@@ -40,7 +40,6 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
     const body: PublicConfigDto = {
       turnstileSiteKey: cfg.turnstileSiteKey || null,
       creationKeyRequired: Boolean(cfg.creationKey),
-      matwsUrl: cfg.matwsUrl,
       limits: {
         fileWarnBytes: cfg.fileWarnBytes,
         fileMaxBytes: cfg.fileMaxBytes,

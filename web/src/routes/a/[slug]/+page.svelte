@@ -204,7 +204,7 @@
       {:else if tab === 'collect'}
         <Collect {data} goto={selectTab} />
       {:else if tab === 'allocate'}
-        <Allocate {data} config={config!} goto={selectTab} />
+        <Allocate {data} goto={selectTab} />
       {:else if tab === 'publish'}
         <Publish {data} goto={selectTab} />
       {:else if tab === 'files'}

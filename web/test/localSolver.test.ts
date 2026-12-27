@@ -34,21 +34,21 @@ it('reads instances with more choices than a function call takes arguments', () 
     projects: ranking.map((projectId) => ({ projectId, capacity: 30 })),
     seed: 'large',
   });
-  const { pairs, capacity, maxRank } = parseInstance(built.text);
-  expect([pairs.length, capacity.size, maxRank]).toEqual([140_000, 70, 70]);
+  const { students, pairs, capacities, maxRank } = parseInstance(built.text);
+  expect([students, pairs.length, capacities, maxRank]).toEqual([2000, 140_000, Array(70).fill(30), 70]);
 });
 
 describe('solveInstance', () => {
-  it('reaches the same number of people per choice as MATWA on the demo survey', () => {
-    const demo = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../server/src/demo/matwa.json'), 'utf8')) as {
+  it('is as good as the results MATWA gave for a class of 28', () => {
+    const reference = JSON.parse(readFileSync(resolve(import.meta.dirname, 'fixtures/matwa-demo.json'), 'utf8')) as {
       instanceText: string;
       results: { algorithm: string; stats: Record<string, string> }[];
     };
-    const lines = demo.instanceText.trim().split('\n');
+    const lines = reference.instanceText.trim().split('\n');
     const [n] = lines[0]!.split(' ').map(Number) as [number];
     const rankings = lines.slice(1, 1 + n).map((l) => l.split(':')[1]!.trim().split(' ').map(Number));
     const capacities = lines.slice(2 + n).map((l) => Number(l.split(':')[1]));
-    const matwa = (prefix: string) => demo.results.find((r) => r.algorithm.startsWith(prefix))!.stats;
+    const matwa = (prefix: string) => reference.results.find((r) => r.algorithm.startsWith(prefix))!.stats;
     const show = (profile: number[]) => `(${profile.join(', ')})`;
 
     expect(show(solve(rankings, capacities, 'greedy').profile)).toBe(matwa('Greedy')['Profile (Student)']);
@@ -72,16 +72,24 @@ describe('solveInstance', () => {
     expect(solve([[1, 2], [1], [2, 1], [1, 2]], [1, 1, 5], goal)).toMatchObject({ matched: 2, unmatched: 2 });
   });
 
-  it.each(LOCAL_ALGORITHMS)('$name solves a large survey (200 people, 10 choices)', { timeout: 30_000 }, ({ goal }) => {
-    const options = Array.from({ length: 25 }, (_, i) => i + 1);
-    const rankings = Array.from({ length: 200 }, (_, i) => seededShuffle(options, `s${i}`).slice(0, 10));
+  // Without continuing from the previous goal's solution, this takes about half a minute per variant.
+  it.each(LOCAL_ALGORITHMS)('$name solves a very large survey (2000 people, 10 choices) in seconds', { timeout: 60_000 }, ({ goal }) => {
+    const options = Array.from({ length: 100 }, (_, i) => i + 1);
+    // Half of the choices go to the first 25 options, so many people miss their first choice.
+    const rankings = Array.from({ length: 2000 }, (_, i) => {
+      const popular = seededShuffle(options.slice(0, 25), `p${i}`).slice(0, 5);
+      const others = seededShuffle(options.slice(25), `o${i}`).slice(0, 5);
+      return popular.flatMap((p, k) => [p, others[k]!]);
+    });
     const started = performance.now();
-    expect(solve(rankings, Array<number>(25).fill(8), goal).matched).toBe(200);
-    expect(performance.now() - started).toBeLessThan(20_000);
+    const { matched, profile } = solve(rankings, Array<number>(100).fill(21), goal);
+    expect(performance.now() - started).toBeLessThan(15_000);
+    expect(matched).toBe(2000);
+    expect(profile[0]).toBeLessThan(2000);
   });
 });
 
-it('names local results so that they are described like the MATWA ones but told apart', () => {
+it('names its results so that they are described like older ones from MATWA but told apart', () => {
   expect(LOCAL_ALGORITHMS.map((a) => allocationKind({ source: 'matws', algorithm: a.name }))).toEqual(['generous', 'average', 'mostFirst']);
   expect(LOCAL_ALGORITHMS.every((a) => isLocalAlgorithm(a.name))).toBe(true);
   expect(isLocalAlgorithm('Greedy (1-sided preferences)')).toBe(false);
