@@ -22,7 +22,10 @@
 -->
 <dialog
   bind:this={dialog}
-  onclose={() => (open = false)}
+  onclose={() => {
+    // The event arrives late: by then the dialog may be open again, for the next question.
+    if (!dialog?.open) open = false;
+  }}
   class="{compact ? 'm-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] max-w-full rounded-md' : 'm-0 h-[100dvh] max-h-[100dvh] w-full max-w-full'} overscroll-contain bg-white p-0 text-neutral-800 shadow-lg backdrop:bg-neutral-900/50 open:flex open:flex-col sm:m-auto sm:h-fit sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:rounded-md {wide ? 'sm:max-w-5xl' : 'sm:max-w-lg'} dark:bg-neutral-900 dark:text-neutral-200"
 >
   {#if open}

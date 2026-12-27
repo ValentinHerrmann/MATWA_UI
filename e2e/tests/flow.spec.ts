@@ -435,7 +435,18 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await deleteFirst();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
+  // Asking again right after cancelling: the browser reports the first close late, which must not close the new question.
   await deleteFirst();
+  await page.evaluate(async () => {
+    const button = (label: string, root: ParentNode) => Array.from(root.querySelectorAll('button')).find((b) => b.textContent!.trim() === label)!;
+    const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }; // lets the page update, but no events in
+    button('Cancel', document.querySelector('dialog[open]')!).click();
+    await settle();
+    button('Delete', document.querySelector('main ul')!).click();
+    await settle();
+  });
+  await page.waitForTimeout(200);
+  await expect(dialog).toBeVisible();
   await page.route('**/allocations/*', (route) => route.abort(), { times: 1 });
   await confirmDelete();
   await expect(dialog.getByRole('alert')).toContainText('Cannot reach the server');
