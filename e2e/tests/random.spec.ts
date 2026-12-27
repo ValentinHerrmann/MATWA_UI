@@ -90,6 +90,11 @@ test('random option: chosen by a student, added for missing students, drawn afte
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/without a place/)).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Choice 1: 1, Random option: 3, Not chosen: 1' }).first()).toBeVisible();
+  // The progress panel counts them the same way.
+  const panel = page.getByTestId('calc-progress');
+  await panel.getByRole('button', { name: 'Show steps' }).click();
+  await expect(panel).toContainText('5 people');
+  await expect(panel.getByRole('img', { name: 'Choice 1: 1, Random option: 3, Not chosen: 1' }).first()).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/admin-allocate-random.png`, fullPage: true });
   await page.getByRole('button', { name: 'View list' }).first().click();
   await dialog.getByRole('button', { name: 'By person' }).click();

@@ -183,6 +183,7 @@ In step **3 Allocate**:
 
 1. **Calculate allocation** builds the instance, asks MATWA which algorithms fit and runs all of them.
    If MATWA does not answer within about 15 seconds, the browser calculates the result itself (see below).
+   A progress panel shows each step, how long MATWA may still take, and every variant's result as soon as it is ready.
    Then people who got none of their choices, and after them the random entries, are drawn into the places still free. This
    happens in the browser with the seed of the calculation; MATWA never sees the random entries.
    All of this works while the survey is still open (an interim allocation). Each run is saved as a result;
