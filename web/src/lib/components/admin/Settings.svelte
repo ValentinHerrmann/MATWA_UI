@@ -4,6 +4,7 @@
   import type { AdminSurveyDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import { api, ApiError } from '$lib/api';
+  import { ask } from '$lib/ask.svelte';
   import { ImageSession } from '$lib/imageSession';
   import { downloadText } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
@@ -70,17 +71,27 @@
     act.error = null;
   }
 
-  async function rotate() {
-    if (!confirm(t('settings.rotateConfirm'))) return;
-    await act.run(async () => (rotated = await api.post(`/api/admin/${survey.slug}/credentials/rotate`)));
+  function rotate() {
+    void ask({
+      title: t('settings.rotate'),
+      text: t('settings.rotateConfirm'),
+      action: t('settings.rotate'),
+      danger: true,
+      run: async () => (rotated = await api.post(`/api/admin/${survey.slug}/credentials/rotate`)),
+    });
   }
 
-  async function rekey() {
-    if (!confirm(t('settings.rekeyConfirm'))) return;
-    await act.run(async () => {
-      rotated = await api.post(`/api/admin/${survey.slug}/rekey`);
-      rekeyed = true;
-      await reload();
+  function rekey() {
+    void ask({
+      title: t('settings.rekey'),
+      text: t('settings.rekeyConfirm'),
+      action: t('settings.rekey'),
+      danger: true,
+      run: async () => {
+        rotated = await api.post(`/api/admin/${survey.slug}/rekey`);
+        rekeyed = true;
+        await reload().catch(() => {}); // the new credentials are on the page: do not re-encrypt again
+      },
     });
   }
 
@@ -126,7 +137,7 @@
       <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rotate}>{t('settings.rotate')}</button>
       <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rekeyHint')}</p>
       {#if survey.keysFromUpgrade}<p class="alert-warn">{t('overview.keysFromUpgrade')}</p>{/if}
-      <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rekey}>{act.busy ? t('common.saving') : t('settings.rekey')}</button>
+      <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rekey}>{t('settings.rekey')}</button>
     {/if}
   </section>
 

@@ -8,6 +8,7 @@
  *     changes must never alter how an old migration behaves.
  *  4. Migrations must not use VACUUM, journal_mode changes, or file/network I/O.
  *  5. No `console.log` in server/src (use the structured logger) except in the CLI.
+ *  6. No confirm(), alert() or prompt() in web/src: browsers can suppress them. Use ask() from $lib/ask.svelte.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -38,6 +39,12 @@ for (const f of walk(join(root, 'web/src'), ['.svelte'])) {
   if (f === markdownComponent) continue;
   const text = readFileSync(f, 'utf8');
   for (const m of text.matchAll(/\{@html\b/g)) report(f, m.index, text, '{@html} is only allowed in Markdown.svelte');
+}
+
+// 6. browser pop-ups (comments may mention them)
+for (const f of walk(join(root, 'web/src'), ['.svelte', '.ts'])) {
+  const text = readFileSync(f, 'utf8');
+  for (const m of text.matchAll(/(?<![\w.$])(?:window\.|globalThis\.)?(confirm|alert|prompt)\((?!\))/g)) report(f, m.index, text, `use ask() from $lib/ask.svelte instead of ${m[1]}()`);
 }
 
 // 2. SELECT * and 5. console.log

@@ -100,8 +100,8 @@ test('random option: chosen by a student, added for missing students, drawn afte
   for (const name of ['Alan Turing', 'Donald Knuth', 'Emmy Noether']) expect(cells.find((c) => c[0] === name)![2]).toMatch(/random/i);
   await dialog.getByRole('button', { name: 'Close' }).click();
 
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close survey and publish' }).click();
   await expect(page.getByRole('heading', { name: 'Published allocation' })).toBeVisible();
   expect(errors).toEqual([]);
 });

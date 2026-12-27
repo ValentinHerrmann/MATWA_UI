@@ -3,6 +3,7 @@
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
+  import { ask } from '$lib/ask.svelte';
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { isLocalAlgorithm, LOCAL_ALGORITHMS, type LocalAlgorithm } from '$lib/localSolver';
   import { SolverLoadError, startSolver } from '$lib/solverClient';
@@ -64,13 +65,14 @@
   /** Stores a matching. Whoever has no place yet, and everyone with a random entry, gets one of the places left. */
   async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown) {
     if (!inst) throw new Error('no instance');
-    const parsed = parseMatching(text, inst.studentMap, inst.projectMap);
+    const parsed = parseMatching(text, inst.studentMap, inst.projectMap, inst.placeholders);
     const excluded = (random: boolean) => inst!.excluded.filter((e) => (e.reason === 'random') === random).map((e) => e.submissionId);
     const assignments = fillRandomly({
       assignments: [...Object.values(inst.studentMap), ...excluded(false)].map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null })),
       randomIds: excluded(true),
       projects: activeProjects.map((p) => ({ projectId: p.id, capacity: p.capacity })),
       seed: inst.seed,
+      removed: new Map(subs.map((s) => [s.id, s.removed])),
     });
     await api.post(`/api/admin/${survey.slug}/allocations`, {
       instanceHash: inst.instanceHash,
@@ -219,6 +221,7 @@
           ...Object.entries(inst.studentMap).map(([k, v]) => `${k}\t${names.get(v) ?? v}`),
           '# Projects (MATWA id -> title)',
           ...Object.entries(inst.projectMap).map(([k, v]) => `${k}\t${titles.get(v) ?? v}`),
+          ...(inst.placeholders ? [`# The last ${inst.placeholders} student(s) and project(s) are placeholders for empty ranks`] : []),
         ].join('\n')
       : '',
   );
@@ -266,17 +269,42 @@
 
   // ------------------------------------------------------------------ actions
   const main = new Action();
-  const act = (fn: () => Promise<unknown>) => main.run(async () => { await fn(); await data.reloadAll(); }, reasonMessage('transition'));
-  function publish(a: AllocationDto) {
-    const mustClose = survey.effectiveState === 'open' || survey.effectiveState === 'draft';
-    if (!confirm(mustClose ? t('alloc.confirmClosePublish', { name: nameOf(a) }) : t('alloc.confirmPublish', { name: nameOf(a) }))) return;
-    act(async () => {
-      if (mustClose) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
+
+  // Publishing asks in the page itself: see $lib/ask.svelte. This is a dialog of its own because its text
+  // follows the state of the survey, which can change while it is open.
+  const pub = new Action();
+  let pubOpen = $state(false);
+  let toPublish = $state<AllocationDto | null>(null);
+  function askPublish(a: AllocationDto) {
+    toPublish = a;
+    pub.error = null;
+    pubOpen = true;
+  }
+  async function publish() {
+    const a = toPublish;
+    if (!a || pub.busy) return;
+    const closing = surveyOpen; // what the dialog announced
+    const ok = await pub.run(async () => {
+      await data.reloadSurvey(); // it may have been closed meanwhile, e.g. by an attempt that failed halfway
+      if (closing && surveyOpen) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
       await api.post(`/api/admin/${survey.slug}/publish`, { allocationId: a.id });
-    }).then((ok) => ok && goto('publish'));
+    }, reasonMessage('transition'));
+    await data.reloadAll().catch(() => {});
+    if (!ok) return;
+    pubOpen = false;
+    goto('publish');
   }
   function remove(a: AllocationDto) {
-    if (confirm(t('matching.confirmDelete'))) act(() => api.del(`/api/admin/${survey.slug}/allocations/${a.id}`));
+    void ask({
+      title: nameOf(a),
+      text: t('matching.confirmDelete'),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/allocations/${a.id}`);
+        await data.reloadAll().catch(() => {}); // it is deleted: a failed reload is no reason to try again
+      },
+    });
   }
 
   let detail = $state<AllocationDto | null>(null);
@@ -462,7 +490,7 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('alloc.showList')}</button>
         {#if !a.published}
-          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => publish(a)}>
+          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => askPublish(a)}>
             {surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}
           </button>
         {/if}
@@ -494,8 +522,18 @@
         <div class="min-w-0"><dt class="text-neutral-500">Seed</dt><dd class="font-mono break-all">{detail.seed}</dd></div>
         {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div class="min-w-0"><dt class="text-neutral-500 break-all">{k}</dt><dd class="font-mono break-all">{v}</dd></div>{/each}
       </dl>
+      {#if Object.keys(detail.stats.matwa).length && subs.some((s) => s.ranking.includes(null))}<p class="hint">{t('alloc.gapNote')}</p>{/if}
     </details>
   {/if}
+</Modal>
+
+<Modal bind:open={pubOpen} title={surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')} compact>
+  {#if toPublish}<p>{t(surveyOpen ? 'alloc.confirmClosePublish' : 'alloc.confirmPublish', { name: nameOf(toPublish) })}</p>{/if}
+  {#if pub.error}<p class="alert-error mt-3" role="alert">{pub.error}</p>{/if}
+  {#snippet footer()}
+    <button class="btn-secondary" onclick={() => (pubOpen = false)}>{t('common.cancel')}</button>
+    <button class="btn-primary" disabled={pub.busy} onclick={publish}>{surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}</button>
+  {/snippet}
 </Modal>
 
 <Modal bind:open={editOpen} title={t('matching.adjustTitle')} wide>

@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { isRandomEntry, type SubmissionDto } from '@matwa/shared';
+  import { countChoices, isRandomEntry, type Ranking, type SubmissionDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
+  import { ask } from '$lib/ask.svelte';
   import { answersTable, answersText, demandStats, demandTable, fileStem, mimeOf, toDelimited, type TableFormat } from '$lib/exporters';
   import { downloadText, formatDate, runPool } from '$lib/format';
   import { i18n, t } from '$lib/i18n/index.svelte';
@@ -33,7 +34,12 @@
   let importOpen = $state(false);
   let missingOpen = $state(false);
   let editOpen = $state(false);
-  let editing = $state<{ id: number | null; name: string; ranking: number[]; random: boolean; comment: string; locked: boolean }>({ id: null, name: '', ranking: [], random: false, comment: '', locked: true });
+  let editing = $state<{ id: number | null; name: string; ranking: Ranking; random: boolean; comment: string; locked: boolean }>({ id: null, name: '', ranking: [], random: false, comment: '', locked: true });
+  /** Options that were in the answer when it was opened, or removed from it before. */
+  let known = $state<number[]>([]);
+  /** Removed options the teacher allows for the random draw all the same. */
+  let allowed = $state<number[]>([]);
+  const removedNow = $derived(known.filter((id) => !editing.ranking.includes(id)));
 
   const titles = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
   const withdrawn = $derived(new Set(survey.projects.filter((p) => p.withdrawn).map((p) => p.id)));
@@ -50,14 +56,14 @@
       if (filter === 'comment' && !s.comment) return false;
       if (filter === 'random' && !isRandomEntry(s)) return false;
       if (!q) return true;
-      return s.name.toLowerCase().includes(q) || (s.comment ?? '').toLowerCase().includes(q) || s.ranking.some((id) => (titles.get(id) ?? '').toLowerCase().includes(q));
+      return s.name.toLowerCase().includes(q) || (s.comment ?? '').toLowerCase().includes(q) || s.ranking.some((id) => (titles.get(id ?? 0) ?? '').toLowerCase().includes(q));
     });
   });
   const sorted = $derived.by(() => {
     const cmp: Record<SortKey, (a: SubmissionDto, b: SubmissionDto) => number> = {
       name: (a, b) => collator.compare(a.name, b.name),
-      first: (a, b) => (position.get(a.ranking[0]!) ?? 1e9) - (position.get(b.ranking[0]!) ?? 1e9) || collator.compare(a.name, b.name),
-      count: (a, b) => a.ranking.length - b.ranking.length,
+      first: (a, b) => (position.get(a.ranking[0] ?? 0) ?? 1e9) - (position.get(b.ranking[0] ?? 0) ?? 1e9) || collator.compare(a.name, b.name),
+      count: (a, b) => countChoices(a.ranking) - countChoices(b.ranking),
       date: (a, b) => a.updatedAt - b.updatedAt,
     };
     return filtered.slice().sort((a, b) => cmp[sortKey](a, b) * sortDir);
@@ -93,7 +99,7 @@
   async function bulk(kind: 'lock' | 'unlock' | 'delete') {
     const ids = picked.map((s) => s.id);
     if (!ids.length) return;
-    if (kind === 'delete' && !confirm(t('subs.confirmBulkDelete', { n: ids.length }))) return;
+    if (kind === 'delete' && !(await ask({ title: t('common.delete'), text: t('subs.confirmBulkDelete', { n: ids.length }), action: t('common.delete'), danger: true }))) return;
     await act.run(async () => {
       try {
         await runPool(
@@ -114,11 +120,14 @@
 
   function openNew() {
     editing = { id: null, name: '', ranking: [], random: false, comment: '', locked: true };
+    known = allowed = [];
     act.error = null;
     editOpen = true;
   }
   function openEdit(s: SubmissionDto) {
-    editing = { id: s.id, name: s.name, ranking: s.ranking.filter((id) => !withdrawn.has(id)), random: isRandomEntry(s), comment: s.comment ?? '', locked: s.locked };
+    editing = { id: s.id, name: s.name, ranking: s.ranking.filter((id) => id === null || !withdrawn.has(id)), random: isRandomEntry(s), comment: s.comment ?? '', locked: s.locked };
+    known = activeProjects.map((p) => p.id).filter((id) => s.ranking.includes(id) || s.removed.includes(id));
+    allowed = [];
     act.error = null;
     editOpen = true;
   }
@@ -127,15 +136,25 @@
     const id = editing.id;
     const ok = await act.run(async () => {
       if (id === null) await api.post(`/api/admin/${survey.slug}/submissions`, body);
-      else await api.patch(`/api/admin/${survey.slug}/submissions/${id}`, { ...body, locked: editing.locked });
+      else await api.patch(`/api/admin/${survey.slug}/submissions/${id}`, { ...body, removed: removedNow.filter((x) => !allowed.includes(x)), locked: editing.locked });
       await refresh();
     }, nameTakenMsg);
     if (ok) editOpen = false;
   }
   async function removeOne() {
-    if (editing.id === null || !confirm(t('subs.confirmDelete', { name: editing.name }))) return;
     const id = editing.id;
-    if (await act.run(async () => { await api.del(`/api/admin/${survey.slug}/submissions/${id}`); await refresh(); })) editOpen = false;
+    if (id === null) return;
+    const deleted = await ask({
+      title: t('common.delete'),
+      text: t('subs.confirmDelete', { name: editing.name }),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/submissions/${id}`);
+        await refresh().catch(() => {});
+      },
+    });
+    if (deleted) editOpen = false;
   }
 
   function exportAs(format: TableFormat | 'txt', onlySelected: boolean) {
@@ -222,10 +241,10 @@
               {#if s.comment}<span class="block max-w-full truncate text-xs text-neutral-500 italic" title={s.comment}>„{s.comment}“</span>{/if}
             </td>
             {#each Array(cols) as _, i (i)}
-              {@const pid = s.ranking[i]}
+              {@const pid = s.ranking[i] ?? undefined}
               <td class="max-w-48 truncate px-3 py-1.5 {pid !== undefined && withdrawn.has(pid) ? 'line-through opacity-60' : ''}" title={pid !== undefined ? titles.get(pid) : ''}>{pid !== undefined ? titles.get(pid) : ''}</td>
             {/each}
-            <td class="px-3 py-1.5 text-right tabular-nums">{s.ranking.length}</td>
+            <td class="px-3 py-1.5 text-right tabular-nums">{countChoices(s.ranking)}</td>
             <td class="px-3 py-1.5 whitespace-nowrap">
               {#if isRandomEntry(s)}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('subs.random')}</span>{/if}
               {#if !s.locked}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{t('subs.unlocked')}</span>{/if}
@@ -271,7 +290,22 @@
       <p class="hint">{t('subs.randomHint')}</p>
     </div>
     {#if !editing.random}
-      <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} />
+      <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} keepGaps={editing.id !== null} />
+      {#if editing.id !== null && !ro}<p class="hint">{t('subs.gapHint')}</p>{/if}
+    {/if}
+    {#if removedNow.length}
+      <fieldset>
+        <legend class="label">{t('subs.removed')}</legend>
+        <div class="flex flex-wrap gap-x-4 gap-y-1">
+          {#each removedNow as id (id)}
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!allowed.includes(id)} onchange={(e) => (allowed = e.currentTarget.checked ? allowed.filter((x) => x !== id) : [...allowed, id])} />
+              <span class="break-anywhere">{titles.get(id)}</span>
+            </label>
+          {/each}
+        </div>
+        <p class="hint">{t('subs.removedHint')}</p>
+      </fieldset>
     {/if}
     <div>
       <label class="label" for="sc">{t('student.comment')}</label>
@@ -282,7 +316,7 @@
   {#snippet footer()}
     {#if editing.id !== null && !ro}<button class="btn-ghost mr-auto text-red-600 dark:text-red-400" disabled={act.busy} onclick={removeOne}>{t('common.delete')}</button>{/if}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{ro ? t('common.close') : t('common.cancel')}</button>
-    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || (!editing.random && editing.ranking.length === 0)} onclick={save}>{t('common.save')}</button>{/if}
+    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || (!editing.random && countChoices(editing.ranking) === 0)} onclick={save}>{t('common.save')}</button>{/if}
   {/snippet}
 </Modal>
 

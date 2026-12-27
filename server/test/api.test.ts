@@ -238,6 +238,42 @@ describe('matching, publishing and results', () => {
     return { admin, slug, a: a!, b: b!, g: g! };
   }
 
+  it('keeps the rank of the other choices when the admin empties one', async () => {
+    const { admin, slug, a, b } = await setup();
+    const save = async () => {
+      const inst = await json(await admin.post(`/api/admin/${slug}/instance`, { seed: 's' }));
+      // Everybody without a place, except Anna in Beta.
+      const assignments = (Object.values(inst.studentMap) as number[]).map((sid) => ({ submissionId: sid, projectId: sid === anna.id ? b : null }));
+      const res = await admin.post(`/api/admin/${slug}/allocations`, { instanceHash: inst.instanceHash, seed: 's', algorithm: 'x', source: 'manual', assignments });
+      expect(res.status).toBe(201);
+      return { inst, alloc: await json(res) };
+    };
+    const anna = (await json(await admin.get(`/api/admin/${slug}/submissions`))).find((s: any) => s.name === 'Anna');
+    const url = `/api/admin/${slug}/submissions/${anna.id}`;
+    const before = await save();
+    expect(before.inst.placeholders).toBe(0);
+
+    for (const ranking of [[null], [null, null], [null, b, b], [null, 99999]]) expect((await admin.patch(url, { ranking })).status).toBe(422);
+    expect((await json(await admin.patch(url, { ranking: [null, b, null] }))).ranking).toEqual([null, b]);
+    // Removed projects are remembered until they are ranked again, whatever else is edited.
+    expect((await json(await admin.patch(url, { removed: [a, b] }))).removed).toEqual([a]);
+    expect((await json(await admin.patch(url, { comment: 'x' }))).removed).toEqual([a]);
+    expect((await json(await admin.patch(url, { ranking: [a, b] }))).removed).toEqual([]);
+    expect((await json(await admin.patch(url, { ranking: [null, b], removed: [a], comment: 'hi' }))).removed).toEqual([a]);
+
+    const allocs = await json(await admin.get(`/api/admin/${slug}/allocations`));
+    expect(allocs.find((x: any) => x.id === before.alloc.id).stale).toBe(true);
+    const after = await save();
+    expect(after.inst).toMatchObject({ placeholders: 1, totalCapacity: before.inst.totalCapacity });
+    expect(Object.keys(after.inst.studentMap)).toHaveLength(4);
+    expect(after.alloc.stats).toMatchObject({ matched: 1, unmatched: 3, profile: [0, 1], averageRank: 2 });
+
+    const csv = await (await admin.get(`/api/admin/${slug}/export.csv?lang=en`)).text();
+    expect(csv).toContain('Anna;hi;;Beta;');
+    // Students cannot leave a rank empty.
+    expect((await studentSubmit(ctx, slug, 'Eve', [null, a, b] as number[])).status).toBe(422);
+  });
+
   it('builds an instance, stores allocations, detects staleness, publishes snapshot, enforces results modes', async () => {
     const { admin, slug, a, b, g } = await setup();
     const inst = await json(await admin.post(`/api/admin/${slug}/instance`, {}));

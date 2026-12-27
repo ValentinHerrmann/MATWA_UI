@@ -60,7 +60,7 @@ export function answersTable(subs: SubmissionDto[], projects: ProjectDto[], t: T
     .sort(byName((s) => s.name))
     .map((s) => {
       const row = [s.name, s.comment ?? ''];
-      for (let i = 0; i < maxLen; i++) row.push(s.ranking[i] !== undefined ? (titles.get(s.ranking[i]!) ?? '') : '');
+      for (let i = 0; i < maxLen; i++) row.push(titles.get(s.ranking[i] ?? 0) ?? '');
       if (isRandomEntry(s)) row[2] = t('subs.random');
       row.push(formatDate(s.updatedAt));
       return row;
@@ -75,7 +75,7 @@ export function answersText(title: string, subs: SubmissionDto[], projects: Proj
   for (const s of subs.slice().sort(byName((x) => x.name))) {
     out.push(s.name);
     if (isRandomEntry(s)) out.push(`  ${t('subs.random')}`);
-    s.ranking.forEach((pid, i) => out.push(`  ${i + 1}. ${titles.get(pid) ?? '?'}`));
+    s.ranking.forEach((pid, i) => out.push(`  ${i + 1}. ${pid === null ? '–' : (titles.get(pid) ?? '?')}`));
     if (s.comment) out.push(`  ${t('export.col.comment')}: ${s.comment.replace(/\s*\n\s*/g, ' ')}`);
     out.push('');
   }
@@ -104,7 +104,7 @@ export function demandStats(subs: SubmissionDto[], projects: ProjectDto[]): Dema
   );
   for (const s of subs) {
     s.ranking.forEach((pid, i) => {
-      const r = rows.get(pid);
+      const r = pid === null ? undefined : rows.get(pid);
       if (!r) return;
       r.byRank[i]!++;
       r.any++;

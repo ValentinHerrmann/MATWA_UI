@@ -1,6 +1,7 @@
 <script lang="ts">
   import { guessKindByName, type AdminSurveyDto, type FileDto, type FileVisibility, type PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
+  import { ask } from '$lib/ask.svelte';
   import { api, ApiError, uploadFile } from '$lib/api';
   import { formatBytes } from '$lib/format';
   import { t, tError } from '$lib/i18n/index.svelte';
@@ -44,7 +45,8 @@
       return { file: f, warnings };
     });
     const warned = entries.filter((x) => x.warnings.length);
-    if (warned.length && !confirm(warned.map((w) => `${w.file.name}:\n- ${w.warnings.join('\n- ')}`).join('\n\n') + '\n\n' + t('files.confirmUpload'))) {
+    const text = warned.map((w) => `${w.file.name}:\n- ${w.warnings.join('\n- ')}`).join('\n\n');
+    if (warned.length && !(await ask({ title: t('files.confirmUpload'), text, action: t('files.uploadAnyway') }))) {
       if (input) input.value = '';
       return;
     }
@@ -72,11 +74,28 @@
   const patch = (f: FileDto, body: Record<string, unknown>) =>
     act.run(async () => { await api.patch(`/api/admin/${survey.slug}/files/${f.uuid}`, body); await reload(); });
   function remove(f: FileDto) {
-    if (confirm(t('files.confirmDelete', { name: f.filename }))) act.run(async () => { await api.del(`/api/admin/${survey.slug}/files/${f.uuid}`); await reload(); });
+    void ask({
+      title: t('common.delete'),
+      text: t('files.confirmDelete', { name: f.filename }),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/files/${f.uuid}`);
+        await reload().catch(() => {});
+      },
+    });
   }
   function rename(f: FileDto) {
-    const n = prompt(t('files.rename'), f.filename);
-    if (n && n.trim() && n !== f.filename) patch(f, { filename: n.trim() });
+    void ask({
+      title: t('files.renameShort'),
+      action: t('files.renameShort'),
+      input: { label: t('files.rename'), value: f.filename },
+      run: async (filename) => {
+        if (filename === f.filename) return;
+        await api.patch(`/api/admin/${survey.slug}/files/${f.uuid}`, { filename });
+        await reload().catch(() => {});
+      },
+    });
   }
 </script>
 

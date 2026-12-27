@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ExclusionReason } from './matwa';
+import { countChoices, trimRanking, type ExclusionReason, type Ranking } from './matwa';
 import { isValidName } from './normalize';
 
 // ---------------------------------------------------------------------------------------------
@@ -89,6 +89,17 @@ const ranking = z
   .array(id)
   .max(MAX_PROJECTS)
   .refine((r) => new Set(r).size === r.length, 'Duplicate project in ranking');
+/**
+ * The teacher can empty a rank (null) without moving the choices after it up. Gaps at the end are dropped, but a ranking
+ * of gaps only is an error: it must not turn into a random entry by accident.
+ */
+const adminRanking = z
+  .array(id.nullable())
+  .max(MAX_PROJECTS * 2) // gaps need room too: a full ranking whose first choice was removed and added again is longer
+  .refine((r) => countChoices(r) <= MAX_PROJECTS, 'Too many choices')
+  .refine((r) => r.length === 0 || countChoices(r) > 0, 'Only empty ranks')
+  .transform(trimRanking)
+  .refine((r) => new Set(r.filter((x) => x !== null)).size === countChoices(r), 'Duplicate project in ranking');
 const comment = z.string().max(MAX_COMMENT).nullable().optional();
 
 // ---------------------------------------------------------------------------------------------
@@ -180,14 +191,14 @@ export type StudentSubmissionInput = z.infer<typeof studentSubmissionSchema>;
 
 export const adminSubmissionCreateSchema = z.object({
   name: nameSchema,
-  ranking,
+  ranking: adminRanking,
   comment,
 });
 /** Bulk import of submissions (e.g. from a CSV); `onConflict` decides what happens to names that already exist. */
 export const MAX_BULK_SUBMISSIONS = 5000;
 export const adminSubmissionBulkSchema = z.object({
   items: z
-    .array(z.object({ name: nameSchema, ranking, comment }))
+    .array(z.object({ name: nameSchema, ranking: adminRanking, comment }))
     .min(1)
     .max(MAX_BULK_SUBMISSIONS),
   onConflict: z.enum(['skip', 'overwrite']).default('skip'),
@@ -204,7 +215,9 @@ export interface BulkSubmissionResultDto {
 export const adminSubmissionPatchSchema = z
   .object({
     name: nameSchema.optional(),
-    ranking: ranking.optional(),
+    ranking: adminRanking.optional(),
+    /** Projects the teacher took out of the ranking. Ids that are ranked again are dropped. */
+    removed: z.array(id).max(MAX_PROJECTS).optional(),
     comment,
     locked: z.boolean().optional(),
   })
@@ -349,8 +362,10 @@ export interface AdminSurveyDto {
 export interface SubmissionDto {
   id: number;
   name: string;
-  /** Best first. Empty for a random entry, see isRandomEntry. */
-  ranking: number[];
+  /** Project ids, best first; null is a rank the teacher emptied. Empty for a random entry, see isRandomEntry. */
+  ranking: Ranking;
+  /** Projects the teacher took out of the ranking: the random draw must not assign them to this person. */
+  removed: number[];
   comment: string | null;
   locked: boolean;
   source: 'student' | 'admin';
@@ -384,6 +399,8 @@ export interface InstanceDto {
   seed: string;
   studentMap: Record<number, number>;
   projectMap: Record<number, number>;
+  /** Placeholder projects and blocker students in `text`, numbered after the real ones; pass it to `parseMatching`. */
+  placeholders: number;
   /** People who are not in the instance text; they are placed at random after the matching. */
   excluded: { submissionId: number; reason: ExclusionReason }[];
   warnings: unknown[];
