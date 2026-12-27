@@ -57,11 +57,14 @@ describe('demo survey', () => {
     expect(allocs.every((a) => !a.stale)).toBe(true);
     expect(allocs.some((a) => a.source === 'manual' && a.parentId !== null)).toBe(true);
     // Greedy, Generous and Cost-optimal each come out differently; no result is best in every respect.
-    const profiles = new Set(allocs.filter((a) => a.source === 'matws').map((a) => JSON.stringify([a.stats.profile, a.stats.unmatched])));
+    const profiles = new Set(allocs.filter((a) => a.source === 'matws').map((a) => JSON.stringify([a.stats.profile, a.stats.unranked])));
     expect(profiles.size).toBeGreaterThanOrEqual(4);
     const mostFirst = Math.max(...allocs.map((a) => a.stats.profile[0] ?? 0));
     const fewestLast = Math.min(...allocs.map((a) => a.stats.profile.length));
     expect(allocs.some((a) => a.stats.profile[0] === mostFirst && a.stats.profile.length === fewestLast)).toBe(false);
+    // Whoever got none of their choices was placed at random, as on the Allocate page.
+    expect(allocs.map((a) => a.stats.unmatched)).toEqual(allocs.map(() => 0));
+    expect(allocs.some((a) => a.stats.unranked > 0)).toBe(true);
     // Realistic answers: at most half of the class gets its first choice, whichever allocation is chosen.
     for (const a of allocs) expect(a.stats.profile[0] ?? 0).toBeLessThanOrEqual(DEMO_STUDENTS.length / 2);
   });

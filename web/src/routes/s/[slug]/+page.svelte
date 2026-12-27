@@ -25,6 +25,8 @@
   let name = $state('');
   let ranking = $state<number[]>([]);
   let comment = $state('');
+  /** Asks for a random option instead of ranking; the ranking is kept in case the person changes their mind. */
+  let random = $state(false);
   let confirmOpen = $state(false);
   let submitError = $state<string | null>(null);
   let receipt = $state<SubmissionReceiptDto | null>(null);
@@ -49,11 +51,12 @@
   async function loadSurvey() {
     survey = await api.get(`/api/s/${slug}/survey`);
     try {
-      const d = JSON.parse(localStorage.getItem(draftKey) ?? 'null') as { name: string; ranking: number[]; comment: string } | null;
+      const d = JSON.parse(localStorage.getItem(draftKey) ?? 'null') as { name: string; ranking: number[]; comment: string; random?: boolean } | null;
       if (d) {
         name = d.name ?? '';
         ranking = (d.ranking ?? []).filter((id) => survey!.projects.some((p) => p.id === id));
         comment = d.comment ?? '';
+        random = survey!.randomEnabled && d.random === true;
       }
     } catch {
       /* ignore */
@@ -63,7 +66,7 @@
   $effect(() => {
     if (!survey || receipt) return;
     try {
-      localStorage.setItem(draftKey, JSON.stringify({ name, ranking, comment }));
+      localStorage.setItem(draftKey, JSON.stringify({ name, ranking, comment, random }));
     } catch {
       /* ignore */
     }
@@ -77,8 +80,10 @@
     return () => window.removeEventListener('hashchange', onHash);
   });
 
+  /** What is sent: an empty ranking stands for a random option. */
+  const sent = $derived(random ? [] : ranking);
   const canSubmit = $derived(
-    !!survey && survey.effectiveState === 'open' && name.trim().length > 0 && ranking.length >= survey.minRank && ranking.length <= survey.maxRank,
+    !!survey && survey.effectiveState === 'open' && name.trim().length > 0 && (random || (ranking.length >= survey.minRank && ranking.length <= survey.maxRank)),
   );
 
   async function submit() {
@@ -86,7 +91,7 @@
     submitError = null;
     // The demo saves nothing: show what a student would see after sending.
     if (survey?.demo) {
-      receipt = { name: name.trim(), ranking: ranking.map((id) => ({ id, title: titleOf(id) })), comment: survey.commentEnabled ? comment.trim() || null : null, submittedAt: Date.now() };
+      receipt = { name: name.trim(), ranking: sent.map((id) => ({ id, title: titleOf(id) })), comment: survey.commentEnabled ? comment.trim() || null : null, submittedAt: Date.now() };
       confirmOpen = false;
       busy = false;
       localStorage.removeItem(draftKey);
@@ -94,7 +99,7 @@
       return;
     }
     try {
-      receipt = await api.post(`/api/s/${slug}/submissions`, { name, ranking, comment: survey?.commentEnabled ? comment : null });
+      receipt = await api.post(`/api/s/${slug}/submissions`, { name, ranking: sent, comment: survey?.commentEnabled ? comment : null });
       confirmOpen = false;
       localStorage.removeItem(draftKey);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -149,6 +154,7 @@
           <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span><span class="min-w-0 break-anywhere">{r.title}</span></li>
         {/each}
       </ol>
+      {#if !receipt.ranking.length}<p class="mt-3 text-sm">{t('student.randomChosen')}</p>{/if}
       {#if receipt.comment}<p class="mt-3 text-sm text-neutral-600 italic">„{receipt.comment}“</p>{/if}
       <button class="btn-secondary no-print mt-4" onclick={() => window.print()}>{t('student.print')}</button>
       {#if survey.demo}<button class="btn-ghost no-print mt-4 ml-2" onclick={() => (receipt = null)}>{t('demo.again')}</button>{/if}
@@ -193,13 +199,28 @@
         </div>
         <div>
           <h2 class="text-lg font-semibold">2. {t('student.step2')}</h2>
-          <p class="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
-            {survey.minRank === survey.maxRank
-              ? t('student.rankExact', { n: survey.minRank })
-              : t('student.rankRange', { min: survey.minRank, max: survey.maxRank })}
-            {t('student.rankHow')}
-          </p>
-          <RankingEditor projects={survey.projects} bind:ranking min={survey.minRank} max={survey.maxRank} />
+          {#if survey.randomEnabled}
+            <fieldset class="my-3">
+              <legend class="sr-only">{t('student.step2')}</legend>
+              <div class="grid gap-2 sm:grid-cols-2">
+                {#each [false, true] as r (r)}
+                  <label class="flex cursor-pointer items-start gap-2 rounded border bg-white p-3 text-sm dark:bg-neutral-900 {random === r ? 'border-brand-700 dark:border-brand-400' : 'border-neutral-200 dark:border-neutral-800'}">
+                    <input type="radio" name="mode" value={r} bind:group={random} class="mt-0.5" />
+                    <span><span class="font-medium">{r ? t('student.modeRandom') : t('student.modeRank')}</span><br /><span class="text-xs text-neutral-500">{r ? t('student.modeRandomHint') : t('student.modeRankHint')}</span></span>
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
+          {/if}
+          {#if !random}
+            <p class="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
+              {survey.minRank === survey.maxRank
+                ? t('student.rankExact', { n: survey.minRank })
+                : t('student.rankRange', { min: survey.minRank, max: survey.maxRank })}
+              {t('student.rankHow')}
+            </p>
+            <RankingEditor projects={survey.projects} bind:ranking min={survey.minRank} max={survey.maxRank} />
+          {/if}
         </div>
         {#if survey.commentEnabled}
           <div>
@@ -222,10 +243,11 @@
   <Modal bind:open={confirmOpen} title={t('student.confirmTitle')}>
     <p class="text-sm">{t('student.confirmName')}: <strong>{name}</strong></p>
     <ol class="mt-3 space-y-1">
-      {#each ranking as id, i (id)}
+      {#each sent as id, i (id)}
         <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span><span class="min-w-0 break-anywhere">{titleOf(id)}</span></li>
       {/each}
     </ol>
+    {#if random}<p class="mt-3 text-sm">{t('student.randomChosen')}</p>{/if}
     <p class="alert-warn mt-4">{t('student.confirmFinal')}</p>
     {#if submitError}<p class="alert-error mt-3" role="alert">{submitError}</p>{/if}
     {#snippet footer()}

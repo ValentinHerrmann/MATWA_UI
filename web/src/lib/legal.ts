@@ -93,9 +93,9 @@ Beim Anlegen einer Umfrage werden die von Ihnen eingegebenen Inhalte gespeichert
 
 ## 5. An Umfragen teilnehmen (Studierende)
 
-Bei der Teilnahme werden **Name, die gewählte Reihenfolge der Projekte, ein optionaler Kommentar** sowie der Zeitpunkt der Abgabe gespeichert. Diese Angaben sehen nur die Lehrenden, die die Umfrage verwalten. Nach Veröffentlichung der Ergebnisse sind Ihr Name und Ihr zugeteiltes Projekt für alle sichtbar, die den Ergebnislink (und ggf. den Ergebniscode) kennen; die Lehrenden können die Ergebnisse auch nur intern sichtbar machen.
+Bei der Teilnahme werden **Name, die gewählte Reihenfolge der Projekte (oder der Wunsch nach einem Zufallsplatz), ein optionaler Kommentar** sowie der Zeitpunkt der Abgabe gespeichert. Diese Angaben sehen nur die Lehrenden, die die Umfrage verwalten. Nach Veröffentlichung der Ergebnisse sind Ihr Name und Ihr zugeteiltes Projekt für alle sichtbar, die den Ergebnislink (und ggf. den Ergebniscode) kennen; die Lehrenden können die Ergebnisse auch nur intern sichtbar machen.
 
-Die Lehrenden können Abgaben auch selbst eintragen oder aus Dateien importieren und die Daten exportieren (z. B. als CSV). Für diese Verarbeitung im Rahmen ihrer Lehrveranstaltung sind die jeweiligen Lehrenden bzw. ihre Hochschule verantwortlich; Rechtsgrundlage ist dort in der Regel Art. 6 Abs. 1 lit. e DSGVO i. V. m. dem jeweiligen Landeshochschulrecht oder Art. 6 Abs. 1 lit. a DSGVO (Einwilligung). Der Betreiber dieses Angebots verarbeitet die Daten insoweit als Auftragsverarbeiter bzw. technischer Dienstleister.
+Die Lehrenden können Abgaben auch selbst eintragen (auch nur Namen von Personen, die nicht abgegeben haben) oder aus Dateien importieren und die Daten exportieren (z. B. als CSV). Für diese Verarbeitung im Rahmen ihrer Lehrveranstaltung sind die jeweiligen Lehrenden bzw. ihre Hochschule verantwortlich; Rechtsgrundlage ist dort in der Regel Art. 6 Abs. 1 lit. e DSGVO i. V. m. dem jeweiligen Landeshochschulrecht oder Art. 6 Abs. 1 lit. a DSGVO (Einwilligung). Der Betreiber dieses Angebots verarbeitet die Daten insoweit als Auftragsverarbeiter bzw. technischer Dienstleister.
 
 ## 6. Verschlüsselung
 
@@ -152,9 +152,9 @@ When you create a survey, the content you enter is stored: title, description, p
 
 ## 5. Taking part in surveys (students)
 
-When you take part, your **name, your ranking of the projects, an optional comment** and the time of submission are stored. Only the lecturers managing the survey can see these. Once results are published, your name and assigned project are visible to anyone who has the results link (and, if set, the results code); lecturers can also keep results internal.
+When you take part, your **name, your ranking of the projects (or your wish for a random option), an optional comment** and the time of submission are stored. Only the lecturers managing the survey can see these. Once results are published, your name and assigned project are visible to anyone who has the results link (and, if set, the results code); lecturers can also keep results internal.
 
-Lecturers can also enter submissions themselves, import them from files, and export the data (e.g. as CSV). The lecturers or their university are responsible for this processing as part of their course; the legal basis there is usually Art. 6 (1) (e) GDPR together with the applicable higher-education law, or Art. 6 (1) (a) GDPR (consent). The operator of this service processes the data on their behalf as a processor or technical service provider.
+Lecturers can also enter submissions themselves (including just the names of people who did not submit), import them from files, and export the data (e.g. as CSV). The lecturers or their university are responsible for this processing as part of their course; the legal basis there is usually Art. 6 (1) (e) GDPR together with the applicable higher-education law, or Art. 6 (1) (a) GDPR (consent). The operator of this service processes the data on their behalf as a processor or technical service provider.
 
 ## 6. Encryption
 

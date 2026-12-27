@@ -36,7 +36,9 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   // Both stable variants come out the same here, and the page says so.
   await expect(page.getByText('Same allocation as “Lottery order (1)”.')).toBeVisible();
   await expect(page.getByText(/^Based on “Most first choices”/)).toBeVisible();
-  await expect(page.getByText('3 without a place').first()).toBeVisible();
+  // The lottery leaves three people without any of their choices; they get one of the places left.
+  await expect(page.getByRole('img', { name: /Not chosen: 3/ })).toHaveCount(2);
+  await expect(page.getByText(/without a place/)).toHaveCount(0);
   for (const b of await page.getByRole('button', { name: 'Close survey and publish' }).all()) await expect(b).toBeDisabled();
 
   // Options can be opened, not edited; settings are read-only.

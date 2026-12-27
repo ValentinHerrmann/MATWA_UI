@@ -9,9 +9,10 @@ import type { DemoLang } from './registry';
  * The rankings are chosen to be realistic (most students want the same three workshops, so at most half can get their
  * first choice) and so that MATWA's algorithms disagree without a clear winner: Greedy gives the most first choices but
  * sends three students to their 4th choice, Generous sends nobody below a 3rd choice but gives fewer first choices,
- * Cost-optimal lies in between, and the lottery-based Stable algorithms leave students without a place.
+ * Cost-optimal lies in between, and the lottery-based Stable algorithms place some students on an option they
+ * did not choose (one of the places left, drawn at random).
  */
-export const DEMO_CONTENT_VERSION = 2;
+export const DEMO_CONTENT_VERSION = 3;
 /** Seed of the student lottery for the stored MATWA results. */
 export const DEMO_SEED = 'demo-v2';
 
@@ -77,6 +78,7 @@ We try to give as many people as possible their first choice. Places are limited
   minRank: 2,
   maxRank: 4,
   commentEnabled: true,
+  randomEnabled: true,
   timezone: 'Europe/Berlin',
   accessCode: { de: 'PROJEKT27', en: 'PROJECT27' } as L,
   resultsCode: { de: 'ERGEBNIS27', en: 'RESULTS27' } as L,

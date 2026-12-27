@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ExclusionReason } from './matwa';
 import { isValidName } from './normalize';
 
 // ---------------------------------------------------------------------------------------------
@@ -83,9 +84,9 @@ export function isValidTimezone(tz: string): boolean {
 const timezone = z.string().min(1).max(64).refine(isValidTimezone, 'Invalid IANA timezone');
 
 export const nameSchema = z.string().max(400).refine(isValidName, 'Invalid name');
+/** An empty ranking is a random entry: the person gets one of the places left after the matching. */
 const ranking = z
   .array(id)
-  .min(1)
   .max(MAX_PROJECTS)
   .refine((r) => new Set(r).size === r.length, 'Duplicate project in ranking');
 const comment = z.string().max(MAX_COMMENT).nullable().optional();
@@ -107,6 +108,8 @@ const surveyCore = {
   minRank: z.number().int().min(1).max(MAX_PROJECTS),
   maxRank: z.number().int().min(1).max(MAX_PROJECTS),
   commentEnabled: z.boolean(),
+  /** Students may ask for a random option instead of ranking. Teachers can always add random entries. */
+  randomEnabled: z.boolean().default(false),
   closesAt: epochMs.nullable(),
   expiresAt: epochMs,
   timezone,
@@ -139,6 +142,7 @@ export const patchSurveySchema = z
     minRank: surveyCore.minRank.optional(),
     maxRank: surveyCore.maxRank.optional(),
     commentEnabled: z.boolean().optional(),
+    randomEnabled: z.boolean().optional(),
     closesAt: epochMs.nullable().optional(),
     expiresAt: epochMs.optional(),
     timezone: timezone.optional(),
@@ -310,6 +314,7 @@ export interface AdminSurveyDto {
   minRank: number;
   maxRank: number;
   commentEnabled: boolean;
+  randomEnabled: boolean;
   closesAt: number | null;
   expiresAt: number;
   timezone: string;
@@ -342,12 +347,18 @@ export interface AdminSurveyDto {
 export interface SubmissionDto {
   id: number;
   name: string;
+  /** Best first. Empty for a random entry, see isRandomEntry. */
   ranking: number[];
   comment: string | null;
   locked: boolean;
   source: 'student' | 'admin';
   createdAt: number;
   updatedAt: number;
+}
+
+/** The person ranked nothing and gets one of the places left after the matching (see fillRandomly). */
+export function isRandomEntry(s: Pick<SubmissionDto, 'ranking'>): boolean {
+  return s.ranking.length === 0;
 }
 
 export interface AllocationDto {
@@ -371,7 +382,8 @@ export interface InstanceDto {
   seed: string;
   studentMap: Record<number, number>;
   projectMap: Record<number, number>;
-  excluded: { submissionId: number; reason: string }[];
+  /** People who are not in the instance text; they are placed at random after the matching. */
+  excluded: { submissionId: number; reason: ExclusionReason }[];
   warnings: unknown[];
   totalCapacity: number;
 }
@@ -449,6 +461,8 @@ export interface StudentSurveyDto {
   minRank: number;
   maxRank: number;
   commentEnabled: boolean;
+  /** Students may send an empty ranking to get a random option. */
+  randomEnabled: boolean;
   projects: { id: number; title: string; descriptionMd: string; capacity: number; files: FileDto[] }[];
   files: FileDto[];
   /** The read-only demo survey: answers are not saved. */

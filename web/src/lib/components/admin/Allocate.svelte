@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { extractMatching, parseMatching, ParseError, type AllocationDto, type InstanceDto, type PublicConfigDto } from '@matwa/shared';
+  import { extractMatching, fillRandomly, isRandomEntry, parseMatching, ParseError, type AllocationDto, type InstanceDto, type PublicConfigDto } from '@matwa/shared';
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
@@ -24,18 +24,24 @@
   const names = $derived(new Map(subs.map((s) => [s.id, s.name])));
   const titles = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
   const rankings = $derived(new Map(subs.map((s) => [s.id, s.ranking])));
+  const randomIds = $derived(new Set(subs.filter(isRandomEntry).map((s) => s.id)));
   const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
   const surveyOpen = $derived(survey.effectiveState === 'open' || survey.effectiveState === 'draft');
+  /** People with a random option who got a place. */
+  const randomPlaced = (a: AllocationDto) => a.assignments.filter((x) => x.projectId !== null && randomIds.has(x.submissionId)).length;
   /** The demo survey shows stored MATWA results; nothing new can be saved. */
   const ro = $derived(survey.demo);
-  const canCalculate = $derived(activeProjects.length > 0 && subs.length > 0 && !ro);
+  const anyRanked = $derived(subs.some((s) => !isRandomEntry(s)));
+  const canCalculate = $derived(activeProjects.length > 0 && anyRanked && !ro);
 
   /** MATWA/parse errors carry a readable message; API errors are translated. */
   const errorText = (e: unknown) => (e instanceof ApiError ? tError(e.code) : e instanceof Error ? e.message : String(e));
-  const loadAll = () => Promise.all([data.reloadSubs(), data.reloadAllocations()]);
 
   // ------------------------------------------------------------------ calculating
   let inst = $state<InstanceDto | null>(null);
+  /** People whose options were all withdrawn. */
+  const noValid = $derived(inst?.excluded.filter((e) => e.reason === 'no_valid_preferences') ?? []);
+  const instPeople = $derived(inst ? Object.keys(inst.studentMap).length + inst.excluded.length : 0);
   let algs = $state<Record<string, string> | null>(null);
   let selected = $state<Record<string, boolean>>({});
   let runState = $state<Record<string, { status: 'running' | 'done' | 'error'; message?: string }>>({});
@@ -50,14 +56,22 @@
   const paste = new Action();
 
   async function buildInstance() {
-    await loadAll();
+    // The options too: the random places are drawn here, so capacities must be the ones the instance is built from.
+    await data.reloadAll();
     inst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, {});
   }
 
+  /** Stores a matching. Whoever has no place yet, and everyone with a random entry, gets one of the places left. */
   async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown) {
     if (!inst) throw new Error('no instance');
     const parsed = parseMatching(text, inst.studentMap, inst.projectMap);
-    const assignments = Object.values(inst.studentMap).map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null }));
+    const excluded = (random: boolean) => inst!.excluded.filter((e) => (e.reason === 'random') === random).map((e) => e.submissionId);
+    const assignments = fillRandomly({
+      assignments: [...Object.values(inst.studentMap), ...excluded(false)].map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null })),
+      randomIds: excluded(true),
+      projects: activeProjects.map((p) => ({ projectId: p.id, capacity: p.capacity })),
+      seed: inst.seed,
+    });
     await api.post(`/api/admin/${survey.slug}/allocations`, {
       instanceHash: inst.instanceHash,
       seed: inst.seed,
@@ -210,9 +224,10 @@
   );
 
   // ------------------------------------------------------------------ comparing
-  /** Fewest people without a place, then most first choices, then most second choices, …, then lowest average. */
+  /** Fewest people without a place, then fewest placed on something they did not choose, then most first choices, then most second choices, …, then lowest average. */
   function better(a: AllocationDto, b: AllocationDto): number {
     if (a.stats.unmatched !== b.stats.unmatched) return a.stats.unmatched - b.stats.unmatched;
+    if (a.stats.unranked !== b.stats.unranked) return a.stats.unranked - b.stats.unranked;
     const n = Math.max(a.stats.profile.length, b.stats.profile.length);
     for (let i = 0; i < n; i++) {
       const d = (b.stats.profile[i] ?? 0) - (a.stats.profile[i] ?? 0);
@@ -287,7 +302,7 @@
     editQuery = '';
     setOnlyIssues(false);
     if (!(await main.run(async () => (editInst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, { seed: a.seed }))))) return;
-    const included = new Set(Object.values(editInst!.studentMap));
+    const included = new Set([...Object.values(editInst!.studentMap), ...editInst!.excluded.map((e) => e.submissionId)]);
     editAssign = Object.fromEntries(a.assignments.filter((x) => included.has(x.submissionId)).map((x) => [x.submissionId, x.projectId]));
     for (const sid of included) if (!(sid in editAssign)) editAssign[sid] = null;
     editOpen = true;
@@ -346,11 +361,12 @@
   {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
   {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
   {#if notice && !calc.busy && !calc.error}<p class="alert-info" role="status">{t(`alloc.notice.${notice}`)}</p>{/if}
-  {#if inst && inst.excluded.length}
-    <p class="alert-warn">{t('matching.excludedHint', { names: inst.excluded.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
+  {#if randomIds.size}<p class="alert-info">{t('alloc.randomHint', { n: randomIds.size })}</p>{/if}
+  {#if noValid.length}
+    <p class="alert-warn">{t('matching.excludedHint', { names: noValid.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
   {/if}
-  {#if inst && Object.keys(inst.studentMap).length > inst.totalCapacity}
-    <p class="alert-warn">{t('overview.capacityWarning', { n: Object.keys(inst.studentMap).length - inst.totalCapacity })}</p>
+  {#if inst && instPeople > inst.totalCapacity}
+    <p class="alert-warn">{t('overview.capacityWarning', { n: instPeople - inst.totalCapacity })}</p>
   {/if}
   {#if main.error}<p class="alert-error" role="alert">{main.error}</p>{/if}
 
@@ -383,7 +399,7 @@
     <div class="mt-4 space-y-4 border-l-2 border-neutral-300 pl-4 text-sm dark:border-neutral-700">
       <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.advancedHint')}</p>
       <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || running || !activeProjects.length || !subs.length}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
+        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || running || !activeProjects.length || !anyRanked}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
         {#if inst}
           <button class="btn-secondary btn-sm" onclick={() => (showText = !showText)}>{showText ? t('common.hide') : t('matching.showText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => copyText(inst!.text)}>{t('matching.copyText')}</button>
@@ -457,7 +473,7 @@
     <p class="mt-2 text-neutral-800 dark:text-neutral-200">
       {t('alloc.summary', { n: a.stats.profile[0] ?? 0, total })}{#if a.stats.unmatched}<span class="text-red-700 dark:text-red-400">{' · '}{t('alloc.summaryUnmatched', { n: a.stats.unmatched })}</span>{/if}
     </p>
-    <div class="mt-2 max-w-xl"><ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} {total} /></div>
+    <div class="mt-2 max-w-xl"><ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} random={randomPlaced(a)} {total} /></div>
     {#if a.stale}
       <p class="mt-2 text-sm text-amber-900 dark:text-amber-300">
         {changed ? t('alloc.staleChanged', { n: changed }) : t('alloc.staleOther')}
@@ -506,7 +522,7 @@
         {@const r = rankOf(sid, editAssign[sid] ?? null)}
         <tr class="border-t border-neutral-100 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-2 max-sm:py-2 dark:border-neutral-800">
           <td class="py-1.5 pr-2 break-anywhere max-sm:p-0 max-sm:font-medium">{names.get(sid)}</td>
-          <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null ? 'text-red-600 dark:text-red-400' : 'text-neutral-500'}">{r === null ? '—' : t('matching.choiceN', { n: r })}</td>
+          <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null && !randomIds.has(sid) ? 'text-red-600 dark:text-red-400' : 'text-neutral-500'}">{randomIds.has(sid) ? t('subs.random') : r === null ? '—' : t('matching.choiceN', { n: r })}</td>
           <td class="py-1.5 max-sm:col-span-2 max-sm:pt-1 max-sm:pb-0">
             <select class="input py-1 max-sm:py-2" bind:value={editAssign[sid]} aria-label={names.get(sid)}>
               <option value={null}>— {t('alloc.withoutPlace')} —</option>

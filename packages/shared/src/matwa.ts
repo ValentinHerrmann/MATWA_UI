@@ -39,7 +39,8 @@ export interface BuildInstanceInput {
   seed: string;
 }
 
-export type ExclusionReason = 'no_valid_preferences';
+/** random: the person ranked nothing on purpose. no_valid_preferences: every option they ranked was withdrawn. */
+export type ExclusionReason = 'no_valid_preferences' | 'random';
 
 export interface BuiltInstance {
   text: string;
@@ -55,8 +56,9 @@ export interface BuiltInstance {
    * The data the instance encodes, in MATWA order: [submissionId, ranked internal project ids][] and
    * [projectId, capacity][]. The staleness hash is computed over this, NOT over `text`, so a change to the
    * text encoding (as happened with lecturer ties) never invalidates allocations stored by older versions.
+   * `random` holds the submission ids of the random entries, ascending.
    */
-  semantic: { students: [number, number[]][]; projects: [number, number][] };
+  semantic: { students: [number, number[]][]; projects: [number, number][]; random: number[] };
 }
 
 export type InstanceWarning =
@@ -143,7 +145,8 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
         prefs.push(m);
       }
     }
-    if (prefs.length === 0) excluded.push({ submissionId: s.submissionId, reason: 'no_valid_preferences' });
+    if (s.ranking.length === 0) excluded.push({ submissionId: s.submissionId, reason: 'random' });
+    else if (prefs.length === 0) excluded.push({ submissionId: s.submissionId, reason: 'no_valid_preferences' });
     else usable.push({ submissionId: s.submissionId, prefs });
   }
   if (usable.length === 0) throw new InstanceError('no_students', 'No students with valid preferences');
@@ -165,7 +168,8 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
 
   const warnings: InstanceWarning[] = [];
   if (totalCapacity < n) warnings.push({ code: 'capacity_below_students', students: n, capacity: totalCapacity });
-  if (excluded.length > 0) warnings.push({ code: 'excluded_students', count: excluded.length });
+  const random = excluded.filter((e) => e.reason === 'random').map((e) => e.submissionId);
+  if (excluded.length > random.length) warnings.push({ code: 'excluded_students', count: excluded.length - random.length });
 
   return {
     text: lines.join('\n') + '\n',
@@ -178,6 +182,7 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
     semantic: {
       students: order.map((s) => [s.submissionId, s.prefs.map((mp) => projectMap[mp]!)] as [number, number[]]),
       projects: input.projects.map((p) => [p.projectId, p.capacity] as [number, number]),
+      random,
     },
   };
 }
@@ -186,11 +191,47 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
  * Canonical string that the instance hash is computed over. FROZEN FORMAT: changing it marks every stored
  * allocation as stale after an upgrade. It covers the seed and the encoded data (MATWA order of students and
  * projects, each student's ranking, capacities) but deliberately not the instance text encoding.
+ * Random entries add a line only when there are any, so the hashes of surveys without them never changed.
  */
 export function instanceHashMaterial(inst: Pick<BuiltInstance, 'seed' | 'semantic'>): string {
   const students = inst.semantic.students.map(([sid, prefs]) => `${sid}>${prefs.join('.')}`).join(',');
   const projects = inst.semantic.projects.map(([pid, cap]) => `${pid}*${cap}`).join(',');
-  return `data-v1\n${inst.seed}\nS:${students}\nP:${projects}`;
+  const random = inst.semantic.random.length ? `\nR:${inst.semantic.random.join(',')}` : '';
+  return `data-v1\n${inst.seed}\nS:${students}\nP:${projects}${random}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Random places
+// ---------------------------------------------------------------------------------------------
+
+export interface FillRandomlyInput {
+  /** Result of the matching: everyone who ranked something, null = got no place. */
+  assignments: { submissionId: number; projectId: number | null }[];
+  /** Random entries (people who ranked nothing). */
+  randomIds: number[];
+  projects: InstanceProject[];
+  seed: string;
+}
+
+/**
+ * Second phase after the matching: draws the places that are still free among the people without one. People who ranked
+ * options come first, then the random entries; within each group the order is drawn too, which matters when there are
+ * not enough places. Every free place is equally likely. Existing assignments stay as they are, capacities are never
+ * exceeded, and the same input always gives the same result.
+ */
+export function fillRandomly(input: FillRandomlyInput): { submissionId: number; projectId: number | null }[] {
+  const load = new Map<number, number>();
+  for (const a of input.assignments) if (a.projectId !== null) load.set(a.projectId, (load.get(a.projectId) ?? 0) + 1);
+  const free = input.projects.flatMap((p) => Array<number>(Math.max(0, p.capacity - (load.get(p.projectId) ?? 0))).fill(p.projectId));
+  const places = seededShuffle(free, `${input.seed}:random-places`);
+  const drawn = (ids: number[], group: string) => seededShuffle(ids.slice().sort((a, b) => a - b), `${input.seed}:${group}`);
+  const unplaced = input.assignments.filter((a) => a.projectId === null).map((a) => a.submissionId);
+  const queue = [...drawn(unplaced, 'random-unplaced'), ...drawn(input.randomIds, 'random-entries')];
+  const got = new Map(queue.map((sid, i) => [sid, places[i] ?? null]));
+  return [
+    ...input.assignments.map((a) => ({ submissionId: a.submissionId, projectId: a.projectId ?? got.get(a.submissionId) ?? null })),
+    ...input.randomIds.map((sid) => ({ submissionId: sid, projectId: got.get(sid) ?? null })),
+  ];
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ export interface SurveyForm {
   minRank: number;
   maxRank: number;
   commentEnabled: boolean;
+  randomEnabled: boolean;
   timezone: string;
   deadline: string; // datetime-local in `timezone`, '' = none
   expiryDate: string; // date in `timezone`
@@ -31,6 +32,7 @@ export function newSurveyForm(): SurveyForm {
     minRank: 1,
     maxRank: 3,
     commentEnabled: true,
+    randomEnabled: false,
     timezone,
     deadline: '',
     expiryDate: epochToZonedLocal(Date.now() + 180 * DAY_MS, timezone).slice(0, 10),
@@ -47,6 +49,7 @@ export function surveyFormFrom(s: AdminSurveyDto): SurveyForm {
     minRank: s.minRank,
     maxRank: s.maxRank,
     commentEnabled: s.commentEnabled,
+    randomEnabled: s.randomEnabled,
     timezone: s.timezone,
     deadline: s.closesAt ? epochToZonedLocal(s.closesAt, s.timezone) : '',
     expiryDate: epochToZonedLocal(s.expiresAt, s.timezone).slice(0, 10),
@@ -64,6 +67,7 @@ export function surveyPayload(f: SurveyForm) {
     minRank: f.minRank,
     maxRank: f.maxRank,
     commentEnabled: f.commentEnabled,
+    randomEnabled: f.randomEnabled,
     closesAt: f.deadline ? zonedLocalToEpoch(f.deadline, f.timezone) : null,
     expiresAt: Math.min(zonedLocalToEpoch(`${f.expiryDate}T23:59`, f.timezone), Date.now() + 365 * DAY_MS),
     timezone: f.timezone,
@@ -82,6 +86,7 @@ export function applyManifestSurvey(f: SurveyForm, s: NonNullable<ImportManifest
   if (s.minRank !== undefined) out.minRank = s.minRank;
   if (s.maxRank !== undefined) out.maxRank = s.maxRank;
   if (s.commentEnabled !== undefined) out.commentEnabled = s.commentEnabled;
+  if (s.randomEnabled !== undefined) out.randomEnabled = s.randomEnabled;
   if (s.timezone && isValidTimezone(s.timezone)) out.timezone = s.timezone;
   if (s.closesAt) out.deadline = s.closesAt;
   if (s.expiryDate) {

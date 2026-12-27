@@ -49,6 +49,7 @@ export interface SurveyRow {
   min_rank: number;
   max_rank: number;
   comment_enabled: number;
+  random_enabled: number;
   closes_at: number | null;
   expires_at: number;
   timezone: string;
@@ -74,7 +75,7 @@ export interface SurveyRow {
 }
 
 export const SURVEY_COLUMNS = `id, slug, status, rev, pin_hash, admin_epoch, pin_fail_count, pin_locked_until, access_epoch,
-  results_mode, results_epoch, min_rank, max_rank, comment_enabled, closes_at, expires_at, timezone,
+  results_mode, results_epoch, min_rank, max_rank, comment_enabled, random_enabled, closes_at, expires_at, timezone,
   published_allocation_id, published_at, created_at, updated_at, kdf_salt, admin_wrap, ks_wrap_admin, kr_wrap_admin,
   secrets_enc, sub_public_key, sub_private_key_enc, content_enc, student_info_enc, results_info_enc, student_wrap,
   student_wrap_legacy, results_wrap, results_wrap_legacy, published_snapshot_enc`;

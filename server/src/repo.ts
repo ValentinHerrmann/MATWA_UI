@@ -397,6 +397,7 @@ export function adminSurveyDto(view: AdminView, now: number): AdminSurveyDto {
     minRank: s.min_rank,
     maxRank: s.max_rank,
     commentEnabled: s.comment_enabled === 1,
+    randomEnabled: s.random_enabled === 1,
     closesAt: s.closes_at,
     expiresAt: s.expires_at,
     timezone: s.timezone,

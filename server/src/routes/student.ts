@@ -140,6 +140,7 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
       minRank: Math.min(survey.min_rank, Math.max(activeCount, 1)),
       maxRank: Math.min(survey.max_rank, Math.max(activeCount, 1)),
       commentEnabled: survey.comment_enabled === 1,
+      randomEnabled: survey.random_enabled === 1,
       projects:
         state === 'draft' && !admin
           ? []
@@ -173,7 +174,9 @@ export function registerStudentRoutes(app: Hono, deps: AppDeps): void {
     }
     const minRank = Math.min(survey.min_rank, active.size);
     const maxRank = Math.min(survey.max_rank, active.size);
-    if (body.ranking.length < minRank || body.ranking.length > maxRank) {
+    // An empty ranking asks for a random option, if the teacher allows that.
+    const allowed = body.ranking.length === 0 ? survey.random_enabled === 1 : body.ranking.length >= minRank && body.ranking.length <= maxRank;
+    if (!allowed) {
       throw new ApiError(422, 'VALIDATION', `Rank between ${minRank} and ${maxRank} projects`, [
         { path: ['ranking'], minRank, maxRank },
       ]);

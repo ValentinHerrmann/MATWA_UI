@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import {
   DAY_MS,
+  fillRandomly,
   epochToZonedLocal,
   parseMatching,
   zonedLocalToEpoch,
@@ -117,6 +118,7 @@ export async function seedDemoSurvey(deps: AppDeps, lang: DemoLang): Promise<Dem
     minRank: DEMO_SURVEY.minRank,
     maxRank: DEMO_SURVEY.maxRank,
     commentEnabled: DEMO_SURVEY.commentEnabled,
+    randomEnabled: DEMO_SURVEY.randomEnabled,
     closesAt,
     expiresAt: realNow + DEMO_SURVEY.expiresInDays * DAY_MS,
     timezone: DEMO_SURVEY.timezone,
@@ -193,7 +195,13 @@ export async function seedDemoSurvey(deps: AppDeps, lang: DemoLang): Promise<Dem
         seed: inst.seed,
         algorithm: r.algorithm,
         source: 'matws',
-        assignments: Object.values(inst.studentMap).map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null })),
+        // As on the Allocate page: whoever got none of their choices gets one of the places left.
+        assignments: fillRandomly({
+          assignments: Object.values(inst.studentMap).map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null })),
+          randomIds: [],
+          projects: DEMO_OPTIONS.filter((o) => !o.withdrawn).map((o) => ({ projectId: projectId.get(o.key)!, capacity: o.capacity })),
+          seed: inst.seed,
+        }),
         matwaStats: r.stats,
       });
       ids.set(r.algorithm, a.id);

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SubmissionDto } from '@matwa/shared';
+  import { isRandomEntry, type SubmissionDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
@@ -8,6 +8,7 @@
   import { i18n, t } from '$lib/i18n/index.svelte';
   import AnswerImportDialog from '../AnswerImportDialog.svelte';
   import ExportMenu from '../ExportMenu.svelte';
+  import MissingStudentsDialog from '../MissingStudentsDialog.svelte';
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
   import RankingEditor from '../RankingEditor.svelte';
@@ -19,7 +20,7 @@
   /** The demo survey: answers can be opened, filtered and exported, not changed. */
   const ro = $derived(survey.demo);
 
-  type Filter = 'all' | 'unlocked' | 'admin' | 'comment';
+  type Filter = 'all' | 'unlocked' | 'admin' | 'comment' | 'random';
   type SortKey = 'name' | 'first' | 'count' | 'date';
   const PAGE = 200;
   let query = $state('');
@@ -30,8 +31,9 @@
   let selected = $state<Set<number>>(new Set());
   let progress = $state<string | null>(null);
   let importOpen = $state(false);
+  let missingOpen = $state(false);
   let editOpen = $state(false);
-  let editing = $state<{ id: number | null; name: string; ranking: number[]; comment: string; locked: boolean }>({ id: null, name: '', ranking: [], comment: '', locked: true });
+  let editing = $state<{ id: number | null; name: string; ranking: number[]; random: boolean; comment: string; locked: boolean }>({ id: null, name: '', ranking: [], random: false, comment: '', locked: true });
 
   const titles = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
   const withdrawn = $derived(new Set(survey.projects.filter((p) => p.withdrawn).map((p) => p.id)));
@@ -46,6 +48,7 @@
       if (filter === 'unlocked' && s.locked) return false;
       if (filter === 'admin' && s.source !== 'admin') return false;
       if (filter === 'comment' && !s.comment) return false;
+      if (filter === 'random' && !isRandomEntry(s)) return false;
       if (!q) return true;
       return s.name.toLowerCase().includes(q) || (s.comment ?? '').toLowerCase().includes(q) || s.ranking.some((id) => (titles.get(id) ?? '').toLowerCase().includes(q));
     });
@@ -110,17 +113,17 @@
   }
 
   function openNew() {
-    editing = { id: null, name: '', ranking: [], comment: '', locked: true };
+    editing = { id: null, name: '', ranking: [], random: false, comment: '', locked: true };
     act.error = null;
     editOpen = true;
   }
   function openEdit(s: SubmissionDto) {
-    editing = { id: s.id, name: s.name, ranking: s.ranking.filter((id) => !withdrawn.has(id)), comment: s.comment ?? '', locked: s.locked };
+    editing = { id: s.id, name: s.name, ranking: s.ranking.filter((id) => !withdrawn.has(id)), random: isRandomEntry(s), comment: s.comment ?? '', locked: s.locked };
     act.error = null;
     editOpen = true;
   }
   async function save() {
-    const body = { name: editing.name, ranking: editing.ranking, comment: editing.comment || null };
+    const body = { name: editing.name, ranking: editing.random ? [] : editing.ranking, comment: editing.comment || null };
     const id = editing.id;
     const ok = await act.run(async () => {
       if (id === null) await api.post(`/api/admin/${survey.slug}/submissions`, body);
@@ -169,10 +172,12 @@
       <option value="unlocked">{t('subs.filter.unlocked')}</option>
       <option value="admin">{t('subs.filter.admin')}</option>
       <option value="comment">{t('subs.filter.comment')}</option>
+      <option value="random">{t('subs.random')}</option>
     </select>
     <span class="text-sm text-neutral-500 tabular-nums">{filtered.length === subs.length ? t('admin.submissionsCount', { n: subs.length }) : t('subs.showing', { shown: filtered.length, total: subs.length })}</span>
     <div class="flex flex-wrap gap-2 max-sm:w-full sm:ml-auto">
       {#if !ro}<button class="btn-secondary" onclick={() => (importOpen = true)} disabled={activeProjects.length === 0}>{t('subs.import')}</button>{/if}
+      {#if !ro}<button class="btn-secondary" onclick={() => (missingOpen = true)}>{t('missing.open')}</button>{/if}
       <ExportMenu items={exportItems} />
       {#if !ro}<button class="btn-primary" onclick={openNew} disabled={activeProjects.length === 0}>+ {t('subs.add')}</button>{/if}
     </div>
@@ -222,6 +227,7 @@
             {/each}
             <td class="px-3 py-1.5 text-right tabular-nums">{s.ranking.length}</td>
             <td class="px-3 py-1.5 whitespace-nowrap">
+              {#if isRandomEntry(s)}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('subs.random')}</span>{/if}
               {#if !s.locked}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{t('subs.unlocked')}</span>{/if}
               {#if s.source === 'admin'}<span class="badge bg-neutral-100 text-neutral-600 dark:bg-neutral-800">{t('subs.byAdmin')}</span>{/if}
             </td>
@@ -260,7 +266,13 @@
         <label class="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" bind:checked={editing.locked} /> {t('subs.locked')}</label>
       {/if}
     </div>
-    <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} />
+    <div>
+      <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={editing.random} /> {t('subs.random')}</label>
+      <p class="hint">{t('subs.randomHint')}</p>
+    </div>
+    {#if !editing.random}
+      <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} />
+    {/if}
     <div>
       <label class="label" for="sc">{t('student.comment')}</label>
       <textarea id="sc" class="input" rows="2" bind:value={editing.comment} maxlength="2000"></textarea>
@@ -270,8 +282,9 @@
   {#snippet footer()}
     {#if editing.id !== null && !ro}<button class="btn-ghost mr-auto text-red-600 dark:text-red-400" disabled={act.busy} onclick={removeOne}>{t('common.delete')}</button>{/if}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{ro ? t('common.close') : t('common.cancel')}</button>
-    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || editing.ranking.length === 0} onclick={save}>{t('common.save')}</button>{/if}
+    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || (!editing.random && editing.ranking.length === 0)} onclick={save}>{t('common.save')}</button>{/if}
   {/snippet}
 </Modal>
 
 <AnswerImportDialog bind:open={importOpen} {survey} {subs} onimported={refresh} />
+<MissingStudentsDialog bind:open={missingOpen} {survey} {subs} onchanged={refresh} />
