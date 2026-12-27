@@ -19,6 +19,7 @@ import {
   publishSchema,
   publishedSnapshotV1,
   rankProfile,
+  type Ranking,
   transitionSchema,
   MAX_PROJECTS,
   type AllocationStats,
@@ -70,10 +71,10 @@ import {
 import { validateDates } from './create';
 
 /** Validate that every ranked project is an active project of the survey. */
-export function validateRankingProjects(deps: AppDeps, surveyId: number, ranking: number[]): void {
+export function validateRankingProjects(deps: AppDeps, surveyId: number, ranking: Ranking): void {
   const active = new Set(listProjectMeta(deps.db, surveyId, true).map((p) => p.id));
   for (const pid of ranking) {
-    if (!active.has(pid)) throw new ApiError(422, 'VALIDATION', `Unknown or withdrawn project ${pid}`, [{ path: ['ranking'] }]);
+    if (pid !== null && !active.has(pid)) throw new ApiError(422, 'VALIDATION', `Unknown or withdrawn project ${pid}`, [{ path: ['ranking'] }]);
   }
 }
 
@@ -468,7 +469,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
     const active = new Set(listProjectMeta(db, survey.id, true).map((p) => p.id));
     body.items.forEach((item, index) => {
       for (const pid of item.ranking) {
-        if (!active.has(pid)) {
+        if (pid !== null && !active.has(pid)) {
           throw new ApiError(422, 'VALIDATION', `Unknown or withdrawn project ${pid}`, [{ path: ['items', index, 'ranking'] }]);
         }
       }
@@ -569,7 +570,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
     const lines = [header.map(csvCell).join(';')];
     for (const s of subs) {
       const row = [s.name, s.comment ?? ''];
-      for (let i = 0; i < maxLen; i++) row.push(s.ranking[i] !== undefined ? (projects.get(s.ranking[i]!) ?? '') : '');
+      for (let i = 0; i < maxLen; i++) row.push(projects.get(s.ranking[i] ?? 0) ?? '');
       row.push(formatInZone(s.updatedAt, survey.timezone, lang === 'de' ? 'de-DE' : 'en-GB'));
       lines.push(row.map(csvCell).join(';'));
     }
@@ -594,6 +595,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
         seed: built.seed,
         studentMap: built.studentMap,
         projectMap: built.projectMap,
+        placeholders: built.placeholders,
         excluded: built.excluded,
         warnings: built.warnings,
         totalCapacity: built.totalCapacity,

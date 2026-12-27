@@ -215,7 +215,7 @@
               <tr class="border-t border-neutral-100 align-top dark:border-neutral-800">
                 <td class="px-2 py-1 tabular-nums text-neutral-500">{r.line}</td>
                 <td class="px-2 py-1">{r.name || '—'}</td>
-                <td class="px-2 py-1">{r.ranking.map((id) => titles.get(id)).join(' › ')}</td>
+                <td class="px-2 py-1">{r.ranking.map((id) => (id === null ? '–' : titles.get(id))).join(' › ')}</td>
                 <td class="px-2 py-1 text-neutral-600 dark:text-neutral-400">{r.issues.map(issueText).join(' · ')}</td>
                 <td class="px-2 py-1 font-medium whitespace-nowrap {statusCls[r.status]}">{t(`aimport.status.${r.status}`)}</td>
               </tr>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SubmissionDto } from '@matwa/shared';
+  import { countChoices, type Ranking, type SubmissionDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
@@ -31,7 +31,7 @@
   let progress = $state<string | null>(null);
   let importOpen = $state(false);
   let editOpen = $state(false);
-  let editing = $state<{ id: number | null; name: string; ranking: number[]; comment: string; locked: boolean }>({ id: null, name: '', ranking: [], comment: '', locked: true });
+  let editing = $state<{ id: number | null; name: string; ranking: Ranking; comment: string; locked: boolean }>({ id: null, name: '', ranking: [], comment: '', locked: true });
 
   const titles = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
   const withdrawn = $derived(new Set(survey.projects.filter((p) => p.withdrawn).map((p) => p.id)));
@@ -47,14 +47,14 @@
       if (filter === 'admin' && s.source !== 'admin') return false;
       if (filter === 'comment' && !s.comment) return false;
       if (!q) return true;
-      return s.name.toLowerCase().includes(q) || (s.comment ?? '').toLowerCase().includes(q) || s.ranking.some((id) => (titles.get(id) ?? '').toLowerCase().includes(q));
+      return s.name.toLowerCase().includes(q) || (s.comment ?? '').toLowerCase().includes(q) || s.ranking.some((id) => (titles.get(id ?? 0) ?? '').toLowerCase().includes(q));
     });
   });
   const sorted = $derived.by(() => {
     const cmp: Record<SortKey, (a: SubmissionDto, b: SubmissionDto) => number> = {
       name: (a, b) => collator.compare(a.name, b.name),
-      first: (a, b) => (position.get(a.ranking[0]!) ?? 1e9) - (position.get(b.ranking[0]!) ?? 1e9) || collator.compare(a.name, b.name),
-      count: (a, b) => a.ranking.length - b.ranking.length,
+      first: (a, b) => (position.get(a.ranking[0] ?? 0) ?? 1e9) - (position.get(b.ranking[0] ?? 0) ?? 1e9) || collator.compare(a.name, b.name),
+      count: (a, b) => countChoices(a.ranking) - countChoices(b.ranking),
       date: (a, b) => a.updatedAt - b.updatedAt,
     };
     return filtered.slice().sort((a, b) => cmp[sortKey](a, b) * sortDir);
@@ -115,7 +115,7 @@
     editOpen = true;
   }
   function openEdit(s: SubmissionDto) {
-    editing = { id: s.id, name: s.name, ranking: s.ranking.filter((id) => !withdrawn.has(id)), comment: s.comment ?? '', locked: s.locked };
+    editing = { id: s.id, name: s.name, ranking: s.ranking.filter((id) => id === null || !withdrawn.has(id)), comment: s.comment ?? '', locked: s.locked };
     act.error = null;
     editOpen = true;
   }
@@ -217,10 +217,10 @@
               {#if s.comment}<span class="block max-w-full truncate text-xs text-neutral-500 italic" title={s.comment}>„{s.comment}“</span>{/if}
             </td>
             {#each Array(cols) as _, i (i)}
-              {@const pid = s.ranking[i]}
+              {@const pid = s.ranking[i] ?? undefined}
               <td class="max-w-48 truncate px-3 py-1.5 {pid !== undefined && withdrawn.has(pid) ? 'line-through opacity-60' : ''}" title={pid !== undefined ? titles.get(pid) : ''}>{pid !== undefined ? titles.get(pid) : ''}</td>
             {/each}
-            <td class="px-3 py-1.5 text-right tabular-nums">{s.ranking.length}</td>
+            <td class="px-3 py-1.5 text-right tabular-nums">{countChoices(s.ranking)}</td>
             <td class="px-3 py-1.5 whitespace-nowrap">
               {#if !s.locked}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{t('subs.unlocked')}</span>{/if}
               {#if s.source === 'admin'}<span class="badge bg-neutral-100 text-neutral-600 dark:bg-neutral-800">{t('subs.byAdmin')}</span>{/if}
@@ -260,7 +260,8 @@
         <label class="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" bind:checked={editing.locked} /> {t('subs.locked')}</label>
       {/if}
     </div>
-    <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} />
+    <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} keepGaps={editing.id !== null} />
+    {#if editing.id !== null && !ro}<p class="hint">{t('subs.gapHint')}</p>{/if}
     <div>
       <label class="label" for="sc">{t('student.comment')}</label>
       <textarea id="sc" class="input" rows="2" bind:value={editing.comment} maxlength="2000"></textarea>
@@ -270,7 +271,7 @@
   {#snippet footer()}
     {#if editing.id !== null && !ro}<button class="btn-ghost mr-auto text-red-600 dark:text-red-400" disabled={act.busy} onclick={removeOne}>{t('common.delete')}</button>{/if}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{ro ? t('common.close') : t('common.cancel')}</button>
-    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || editing.ranking.length === 0} onclick={save}>{t('common.save')}</button>{/if}
+    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || countChoices(editing.ranking) === 0} onclick={save}>{t('common.save')}</button>{/if}
   {/snippet}
 </Modal>
 

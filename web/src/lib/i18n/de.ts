@@ -200,6 +200,10 @@ export const de = {
   'rank.maxReached': 'Maximum von {max} erreicht.',
   'rank.announceAdded': '{title} auf Platz {rank} hinzugefügt.',
   'rank.announceRemoved': '{title} entfernt.',
+  'rank.gap': 'Leer',
+  'rank.closeGap': 'Lücke auf Platz {rank} schließen: spätere Wünsche rücken auf',
+  'rank.announceEmptied': '{title} entfernt. Der Platz bleibt leer.',
+  'rank.announceGapClosed': 'Lücke geschlossen. Spätere Wünsche sind aufgerückt.',
   'rank.announceMoved': '{title} jetzt auf Platz {rank}.',
 
   'files.missing': 'Datei fehlt',
@@ -397,6 +401,7 @@ export const de = {
   'subs.lock': 'Sperren',
   'subs.empty': 'Noch keine Antworten.',
   'subs.edit': 'Antwort bearbeiten',
+  'subs.gapHint': 'Wird ein Wunsch entfernt, bleibt sein Platz leer und die anderen Wünsche bleiben, wo sie sind. ✕ auf einem leeren Platz schließt die Lücke.',
   'subs.confirmDelete': 'Antwort von „{name}“ löschen?',
 
   'settings.rankChangeHint': 'Änderungen gelten nur für neue Antworten.',
@@ -620,6 +625,7 @@ export const de = {
   'alloc.advanced': 'Für Fortgeschrittene: MATWA-Werkzeuge',
   'alloc.advancedHint': 'Die Berechnung läuft über MATWA (optimalmatching.com), ersatzweise direkt in deinem Browser. Hier kannst du einzelne Verfahren auswählen, die Eingabedaten ansehen oder ein Ergebnis von der MATWA-Website einfügen.',
   'alloc.technical': 'Technische Angaben',
+  'alloc.gapNote': 'MATWA kennt keine leeren Ränge. Bei leeren Rängen zählen die MATWA-eigenen Werte je Lücke auch eine Platzhalter-Person und -Option mit; alle anderen Werte hier nicht.',
   'alloc.view': 'Ansicht',
   'alloc.byOption': 'Nach Wahlmöglichkeit',
   'alloc.byStudent': 'Nach Person',

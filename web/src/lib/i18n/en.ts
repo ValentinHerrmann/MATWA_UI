@@ -202,6 +202,10 @@ export const en: Record<keyof typeof de, string> = {
   'rank.maxReached': 'Maximum of {max} reached.',
   'rank.announceAdded': '{title} added at rank {rank}.',
   'rank.announceRemoved': '{title} removed.',
+  'rank.gap': 'Empty',
+  'rank.closeGap': 'Close the gap at rank {rank}: later choices move up',
+  'rank.announceEmptied': '{title} removed. Its rank stays empty.',
+  'rank.announceGapClosed': 'Gap closed. Later choices moved up.',
   'rank.announceMoved': '{title} is now at rank {rank}.',
 
   'files.missing': 'File missing',
@@ -399,6 +403,7 @@ export const en: Record<keyof typeof de, string> = {
   'subs.lock': 'Lock',
   'subs.empty': 'No answers yet.',
   'subs.edit': 'Edit answer',
+  'subs.gapHint': 'Removing a choice leaves its rank empty, so the other choices keep theirs. ✕ on an empty rank closes the gap.',
   'subs.confirmDelete': 'Delete the answer of “{name}”?',
 
   'settings.rankChangeHint': 'Changes apply to new answers only.',
@@ -622,6 +627,7 @@ export const en: Record<keyof typeof de, string> = {
   'alloc.advanced': 'Advanced: MATWA tools',
   'alloc.advancedHint': 'The calculation uses MATWA (optimalmatching.com), or your browser itself if MATWA does not respond. Here you can pick individual methods, look at the input data or paste a result from the MATWA website.',
   'alloc.technical': 'Technical details',
+  'alloc.gapNote': 'MATWA has no empty ranks. Where a rank is empty, its own figures also count one placeholder person and option per gap; all other figures here do not.',
   'alloc.view': 'View',
   'alloc.byOption': 'By option',
   'alloc.byStudent': 'By person',

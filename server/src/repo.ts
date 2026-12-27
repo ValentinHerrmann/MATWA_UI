@@ -2,6 +2,7 @@ import { isDemoSlug } from './demo/registry';
 import {
   allocationStatsV1,
   buildInstance,
+  type Ranking,
   fileKind,
   instanceHashMaterial,
   type AdminSurveyDto,
@@ -207,7 +208,7 @@ interface SubmissionRow {
 export interface SubmissionData {
   name: string;
   comment: string | null;
-  ranking: number[];
+  ranking: Ranking;
 }
 
 /** Seal a submission to the survey's public key: anyone may write, only the admin can read. */
@@ -236,7 +237,7 @@ export function listSubmissions(db: DB, surveyId: number, opener: SealOpener): S
   });
 }
 
-export function rankingsBySubmission(subs: SubmissionDto[]): Map<number, number[]> {
+export function rankingsBySubmission(subs: SubmissionDto[]): Map<number, Ranking> {
   return new Map(subs.map((s) => [s.id, s.ranking]));
 }
 

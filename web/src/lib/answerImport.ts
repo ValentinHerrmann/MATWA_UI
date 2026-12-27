@@ -2,7 +2,7 @@
  * Reads student answers from CSV/TSV/text (a file or text pasted from a spreadsheet) and turns them into submissions.
  * Pure functions: the dialog shows the result as a preview, and only rows without errors are sent to the server.
  */
-import { cleanDisplayName, isValidName, MAX_COMMENT, normalizeName, parseCsv, unguardCell, type ProjectDto } from '@matwa/shared';
+import { cleanDisplayName, countChoices, isValidName, MAX_COMMENT, normalizeName, parseCsv, trimRanking, unguardCell, type ProjectDto, type Ranking } from '@matwa/shared';
 
 export type Separator = '\t' | ';' | ',';
 
@@ -98,7 +98,8 @@ export interface AnswerRow {
   line: number;
   name: string;
   comment: string | null;
-  ranking: number[];
+  /** null: the cell was empty although a later choice is filled in, so the later one keeps its rank. */
+  ranking: Ranking;
   issues: Issue[];
   /** error: not imported; skip: an existing name kept as it is; ok/warn: imported. */
   status: 'ok' | 'warn' | 'skip' | 'error';
@@ -149,10 +150,13 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     if (!name) issues.push({ code: 'noName' });
     else if (!isValidName(name)) issues.push({ code: 'badName' });
     if (comment && comment.length > MAX_COMMENT) issues.push({ code: 'commentTooLong', max: MAX_COMMENT });
-    const ranking: number[] = [];
+    const found: Ranking = [];
     for (const col of map.choices) {
       const cell = (r[col] ?? '').trim();
-      if (!cell) continue;
+      if (!cell) {
+        found.push(null);
+        continue;
+      }
       const key = cellKey(cell);
       const resolved = opts.resolutions && key in opts.resolutions ? opts.resolutions[key] : undefined;
       const pid = resolved !== undefined ? resolved : matchProject(cell, opts.projects);
@@ -161,15 +165,17 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
         issues.push({ code: 'unknownProject', value: cell });
         continue;
       }
-      if (ranking.includes(pid)) {
+      if (found.includes(pid)) {
         issues.push({ code: 'repeated', value: cell });
         continue;
       }
-      ranking.push(pid);
+      found.push(pid);
     }
-    if (!ranking.length && !issues.some((i) => i.code === 'unknownProject')) issues.push({ code: 'noChoices' });
-    else if (ranking.length && ranking.length < minRank) issues.push({ code: 'tooFew', min: minRank });
-    if (ranking.length > opts.maxRank) issues.push({ code: 'tooMany', max: opts.maxRank });
+    const ranking = trimRanking(found);
+    const chosen = countChoices(ranking);
+    if (!chosen && !issues.some((i) => i.code === 'unknownProject')) issues.push({ code: 'noChoices' });
+    else if (chosen && chosen < minRank) issues.push({ code: 'tooFew', min: minRank });
+    if (chosen > opts.maxRank) issues.push({ code: 'tooMany', max: opts.maxRank });
     const norm = normalizeName(name);
     let exists = false;
     if (norm) {

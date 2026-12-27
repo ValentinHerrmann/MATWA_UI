@@ -15,6 +15,7 @@ import {
   epochToZonedLocal,
   createSurveySchema,
   studentSubmissionSchema,
+  adminSubmissionPatchSchema,
   fileKind,
   deriveTitle,
   parseOptionsCsv,
@@ -242,6 +243,12 @@ describe('schemas', () => {
     expect(studentSubmissionSchema.safeParse({ name: 'a', ranking: [1, 1] }).success).toBe(false);
     expect(studentSubmissionSchema.safeParse({ name: 'a', ranking: [1, 2] }).success).toBe(true);
   });
+  it('lets only the admin leave ranks empty', () => {
+    expect(studentSubmissionSchema.safeParse({ name: 'a', ranking: [null, 1] }).success).toBe(false);
+    const admin = (ranking: unknown) => adminSubmissionPatchSchema.safeParse({ ranking });
+    expect(admin([null, 1, null, 2, null]).data).toEqual({ ranking: [null, 1, null, 2] });
+    for (const bad of [[], [null], [null, 1, 1]]) expect(admin(bad).success).toBe(false);
+  });
   it('fileKind', () => {
     expect(fileKind('a.PDF', 'application/pdf')).toBe('pdf');
     expect(fileKind('fake.pdf', 'application/octet-stream')).toBe('other');
@@ -295,5 +302,36 @@ describe('CSV line numbers', () => {
   it('reports the source line, skipping blank lines and multi-line fields', () => {
     expect(() => parseOptionsCsv('title;capacity\n\nA;1\n"B\nb";x')).toThrow(/BAD_CAPACITY \(line 4\)/);
     expect(() => parseOptionsCsv('title;capacity\r\n\r\nA;1\r\n\r\nB;0')).toThrow(/BAD_CAPACITY \(line 5\)/);
+  });
+});
+
+describe('gaps in rankings', () => {
+  const projects = [{ projectId: 11, capacity: 2 }, { projectId: 12, capacity: 1 }];
+  const build = (ranking: (number | null)[], list = projects) =>
+    buildInstance({ students: [{ submissionId: 5, ranking }], projects: list, seed: 's' });
+
+  it('writes a placeholder project and a blocker student per gap', () => {
+    const one = build([null, 12]);
+    expect(one.text).toBe('2 3 1\n1: 3 2\n2: 3\n1: 4: 2 1\n1: 2: 1\n2: 1: 1\n3: 1: 1\n');
+    expect(one).toMatchObject({ placeholders: 1, totalCapacity: 3, studentMap: { 1: 5 }, projectMap: { 1: 11, 2: 12 }, warnings: [] });
+    const two = build([null, 12, null, 11]);
+    expect(two.text).toBe('3 4 1\n1: 3 2 4 1\n2: 3\n3: 4\n1: 5: 2 3 1\n1: 2: 1\n2: 1: 1\n3: 1: 1\n4: 1: 1\n');
+  });
+  it('changes neither text nor hash of rankings without gaps, and trims gaps at the end', () => {
+    const plain = build([12, 11]);
+    expect(plain.text).toBe('1 2 1\n1: 2 1\n1: 3: 1\n1: 2: 1\n2: 1: 1\n');
+    expect(instanceHashMaterial(plain)).toBe('data-v1\ns\nS:5>12.11\nP:11*2,12*1');
+    expect(build([12, 11, null]).text).toBe(plain.text);
+    // Project 11 is withdrawn: the gap before it is at the end now.
+    expect(build([12, null, 11], [projects[1]!]).placeholders).toBe(0);
+    expect(instanceHashMaterial(build([null, 12]))).toContain('S:5>0.12\n');
+  });
+  it('ignores blockers and counts a student in a placeholder as unmatched', () => {
+    const b = build([null, 12]);
+    const parse = (text: string) => parseMatching(text, b.studentMap, b.projectMap, b.placeholders);
+    expect(parse('Student 1 matched with project 2\nStudent 2 matched with project 3')).toMatchObject({ unmatched: [], matchedLines: 1 });
+    expect(parse('Student 1 matched with project 3')).toMatchObject({ unmatched: [5], matchedLines: 0 });
+    expect(() => parse('Student 3 matched with project 1')).toThrow(ParseError);
+    expect(() => parse('Student 1 matched with project 4')).toThrow(ParseError);
   });
 });

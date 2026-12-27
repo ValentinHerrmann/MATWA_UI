@@ -12,16 +12,35 @@
  * numbers, i.e. a lottery tie-break. A bracketed tie "(1 2 … n)" would be the literal model, but MATWS'
  * Stable algorithms crash on it (NumberFormatException, verified live); the 1-sided algorithms ignore
  * lecturer preferences entirely, so the strict lottery order changes nothing for them.
+ *
+ * The format has no empty rank. A gap in a ranking (a choice the teacher removed) is therefore written as a
+ * placeholder project with one place, which is taken by a blocker student who ranks nothing else and whom the
+ * lecturer prefers to everybody. Placeholder projects and blockers get the numbers after the real ones. If an
+ * algorithm puts a real student into a placeholder anyway, the student counts as unmatched: giving the place back to
+ * the blocker keeps the number of matched students and is at least as good for every goal, so nothing better was missed.
  */
 
 export const MATWS_DEFAULT_URL = 'https://matws.optimalmatching.com/';
 export const MATWS_PROBLEM_CLASS = 'SPA';
 
+/** Project ids, best first. null is a rank without a project: the choices after it keep their rank. */
+export type Ranking = (number | null)[];
+
+/** Number of projects in a ranking, without its gaps. */
+export const countChoices = (ranking: Ranking): number => ranking.filter((id) => id !== null).length;
+
+/** Drops the gaps at the end: they carry no information. */
+export function trimRanking(ranking: Ranking): Ranking {
+  let end = ranking.length;
+  while (end > 0 && ranking[end - 1] === null) end--;
+  return ranking.slice(0, end);
+}
+
 export interface InstanceStudent {
   /** Internal submission id (stable DB id). */
   submissionId: number;
-  /** Ranked internal project ids, best first. */
-  ranking: number[];
+  /** Ranked internal project ids, best first; null is an empty rank. */
+  ranking: Ranking;
 }
 
 export interface InstanceProject {
@@ -49,10 +68,13 @@ export interface BuiltInstance {
   /** MATWA project id (1-based) -> project id */
   projectMap: Record<number, number>;
   excluded: { submissionId: number; reason: ExclusionReason }[];
+  /** Number of placeholder projects, and of blocker students, that `text` has after the real ones (see above). */
+  placeholders: number;
+  /** Places in real projects. */
   totalCapacity: number;
   warnings: InstanceWarning[];
   /**
-   * The data the instance encodes, in MATWA order: [submissionId, ranked internal project ids][] and
+   * The data the instance encodes, in MATWA order: [submissionId, ranked internal project ids (0 = gap)][] and
    * [projectId, capacity][]. The staleness hash is computed over this, NOT over `text`, so a change to the
    * text encoding (as happened with lecturer ties) never invalidates allocations stored by older versions.
    */
@@ -131,18 +153,23 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
   });
 
   const excluded: BuiltInstance['excluded'] = [];
-  const usable: { submissionId: number; prefs: number[] }[] = [];
+  const usable: { submissionId: number; prefs: Ranking }[] = [];
   const sorted = input.students.slice().sort((a, b) => a.submissionId - b.submissionId);
   for (const s of sorted) {
     const seen = new Set<number>();
-    const prefs: number[] = [];
+    const found: Ranking = [];
     for (const pid of s.ranking) {
+      if (pid === null) {
+        found.push(null);
+        continue;
+      }
       const m = projectToMatwa.get(pid);
       if (m !== undefined && !seen.has(m)) {
         seen.add(m);
-        prefs.push(m);
+        found.push(m);
       }
     }
+    const prefs = trimRanking(found);
     if (prefs.length === 0) excluded.push({ submissionId: s.submissionId, reason: 'no_valid_preferences' });
     else usable.push({ submissionId: s.submissionId, prefs });
   }
@@ -157,11 +184,18 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
   const totalCapacity = input.projects.reduce((acc, p) => acc + p.capacity, 0);
   const n = order.length;
   const m = input.projects.length;
-  const lines: string[] = [`${n} ${m} 1`];
-  order.forEach((s, idx) => lines.push(`${idx + 1}: ${s.prefs.join(' ')}`));
-  const all = Array.from({ length: n }, (_, i) => String(i + 1)).join(' ');
-  lines.push(`1: ${totalCapacity}: ${all}`);
+  const k = order.reduce((max, s) => Math.max(max, s.prefs.length - countChoices(s.prefs)), 0);
+  const placeholders = Array.from({ length: k }, (_, i) => i + 1);
+  const lines: string[] = [`${n + k} ${m + k} 1`];
+  order.forEach((s, idx) => {
+    let gaps = 0;
+    lines.push(`${idx + 1}: ${s.prefs.map((p) => p ?? m + ++gaps).join(' ')}`);
+  });
+  for (const i of placeholders) lines.push(`${n + i}: ${m + i}`);
+  const all = [...placeholders.map((i) => n + i), ...order.map((_, i) => i + 1)].join(' ');
+  lines.push(`1: ${totalCapacity + k}: ${all}`);
   input.projects.forEach((p, idx) => lines.push(`${idx + 1}: ${p.capacity}: 1`));
+  for (const i of placeholders) lines.push(`${m + i}: 1: 1`);
 
   const warnings: InstanceWarning[] = [];
   if (totalCapacity < n) warnings.push({ code: 'capacity_below_students', students: n, capacity: totalCapacity });
@@ -173,10 +207,11 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
     studentMap,
     projectMap,
     excluded,
+    placeholders: k,
     totalCapacity,
     warnings,
     semantic: {
-      students: order.map((s) => [s.submissionId, s.prefs.map((mp) => projectMap[mp]!)] as [number, number[]]),
+      students: order.map((s) => [s.submissionId, s.prefs.map((mp) => (mp === null ? 0 : projectMap[mp]!))] as [number, number[]]),
       projects: input.projects.map((p) => [p.projectId, p.capacity] as [number, number]),
     },
   };
@@ -185,7 +220,7 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
 /**
  * Canonical string that the instance hash is computed over. FROZEN FORMAT: changing it marks every stored
  * allocation as stale after an upgrade. It covers the seed and the encoded data (MATWA order of students and
- * projects, each student's ranking, capacities) but deliberately not the instance text encoding.
+ * projects, each student's ranking with 0 for a gap, capacities) but deliberately not the instance text encoding.
  */
 export function instanceHashMaterial(inst: Pick<BuiltInstance, 'seed' | 'semantic'>): string {
   const students = inst.semantic.students.map(([sid, prefs]) => `${sid}>${prefs.join('.')}`).join(',');
@@ -218,12 +253,18 @@ export interface ParsedMatching {
 
 const MATCH_LINE = /^\s*Student\s+(\d+)\s+matched\s+with\s+project\s+(\d+)/i;
 
-/** Parse MATWA "Matching" text (e.g. "Student 1 matched with project 3, supervised by Lecturer 1"). */
+/**
+ * Parse MATWA "Matching" text (e.g. "Student 1 matched with project 3, supervised by Lecturer 1"). `placeholders` is
+ * the instance's number of placeholder projects and blocker students, which stand for gaps in the rankings.
+ */
 export function parseMatching(
   text: string,
   studentMap: Record<number, number>,
   projectMap: Record<number, number>,
+  placeholders = 0,
 ): ParsedMatching {
+  const n = Object.keys(studentMap).length;
+  const m = Object.keys(projectMap).length;
   const assigned = new Map<number, number>();
   const seenMatwa = new Set<number>();
   let matchedLines = 0;
@@ -240,8 +281,10 @@ export function parseMatching(
     const pMatwa = Number(mm[2]);
     if (seenMatwa.has(sMatwa)) throw new ParseError('duplicate_student', `Student ${sMatwa} matched twice`);
     seenMatwa.add(sMatwa);
+    if (sMatwa > n && sMatwa <= n + placeholders) continue; // blocker
     const sub = studentMap[sMatwa];
     if (sub === undefined) throw new ParseError('unknown_student', `Unknown student ${sMatwa}`);
+    if (pMatwa > m && pMatwa <= m + placeholders) continue; // an empty rank is no place
     const proj = projectMap[pMatwa];
     if (proj === undefined) throw new ParseError('unknown_project', `Unknown project ${pMatwa}`);
     assigned.set(sub, proj);
@@ -296,7 +339,7 @@ export interface RankProfile {
 
 export function rankProfile(
   assignments: { submissionId: number; projectId: number | null }[],
-  rankings: Map<number, number[]>,
+  rankings: Map<number, Ranking>,
 ): RankProfile {
   const profile: number[] = [];
   let matched = 0;

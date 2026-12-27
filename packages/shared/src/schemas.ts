@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { countChoices, trimRanking, type Ranking } from './matwa';
 import { isValidName } from './normalize';
 
 // ---------------------------------------------------------------------------------------------
@@ -88,6 +89,13 @@ const ranking = z
   .min(1)
   .max(MAX_PROJECTS)
   .refine((r) => new Set(r).size === r.length, 'Duplicate project in ranking');
+/** The teacher can empty a rank (null) without moving the choices after it up. Gaps at the end are dropped. */
+const adminRanking = z
+  .array(id.nullable())
+  .max(MAX_PROJECTS)
+  .transform(trimRanking)
+  .refine((r) => r.length > 0, 'At least one project is required')
+  .refine((r) => new Set(r.filter((x) => x !== null)).size === countChoices(r), 'Duplicate project in ranking');
 const comment = z.string().max(MAX_COMMENT).nullable().optional();
 
 // ---------------------------------------------------------------------------------------------
@@ -176,14 +184,14 @@ export type StudentSubmissionInput = z.infer<typeof studentSubmissionSchema>;
 
 export const adminSubmissionCreateSchema = z.object({
   name: nameSchema,
-  ranking,
+  ranking: adminRanking,
   comment,
 });
 /** Bulk import of submissions (e.g. from a CSV); `onConflict` decides what happens to names that already exist. */
 export const MAX_BULK_SUBMISSIONS = 5000;
 export const adminSubmissionBulkSchema = z.object({
   items: z
-    .array(z.object({ name: nameSchema, ranking, comment }))
+    .array(z.object({ name: nameSchema, ranking: adminRanking, comment }))
     .min(1)
     .max(MAX_BULK_SUBMISSIONS),
   onConflict: z.enum(['skip', 'overwrite']).default('skip'),
@@ -198,7 +206,7 @@ export interface BulkSubmissionResultDto {
 export const adminSubmissionPatchSchema = z
   .object({
     name: nameSchema.optional(),
-    ranking: ranking.optional(),
+    ranking: adminRanking.optional(),
     comment,
     locked: z.boolean().optional(),
   })
@@ -342,7 +350,8 @@ export interface AdminSurveyDto {
 export interface SubmissionDto {
   id: number;
   name: string;
-  ranking: number[];
+  /** Project ids, best first; null is a rank the teacher emptied. */
+  ranking: Ranking;
   comment: string | null;
   locked: boolean;
   source: 'student' | 'admin';
@@ -371,6 +380,8 @@ export interface InstanceDto {
   seed: string;
   studentMap: Record<number, number>;
   projectMap: Record<number, number>;
+  /** Placeholder projects and blocker students in `text`, numbered after the real ones; pass it to `parseMatching`. */
+  placeholders: number;
   excluded: { submissionId: number; reason: string }[];
   warnings: unknown[];
   totalCapacity: number;

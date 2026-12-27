@@ -56,7 +56,7 @@
 
   async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown) {
     if (!inst) throw new Error('no instance');
-    const parsed = parseMatching(text, inst.studentMap, inst.projectMap);
+    const parsed = parseMatching(text, inst.studentMap, inst.projectMap, inst.placeholders);
     const assignments = Object.values(inst.studentMap).map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null }));
     await api.post(`/api/admin/${survey.slug}/allocations`, {
       instanceHash: inst.instanceHash,
@@ -205,6 +205,7 @@
           ...Object.entries(inst.studentMap).map(([k, v]) => `${k}\t${names.get(v) ?? v}`),
           '# Projects (MATWA id -> title)',
           ...Object.entries(inst.projectMap).map(([k, v]) => `${k}\t${titles.get(v) ?? v}`),
+          ...(inst.placeholders ? [`# The last ${inst.placeholders} student(s) and project(s) are placeholders for empty ranks`] : []),
         ].join('\n')
       : '',
   );
@@ -478,6 +479,7 @@
         <div class="min-w-0"><dt class="text-neutral-500">Seed</dt><dd class="font-mono break-all">{detail.seed}</dd></div>
         {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div class="min-w-0"><dt class="text-neutral-500 break-all">{k}</dt><dd class="font-mono break-all">{v}</dd></div>{/each}
       </dl>
+      {#if Object.keys(detail.stats.matwa).length && subs.some((s) => s.ranking.includes(null))}<p class="hint">{t('alloc.gapNote')}</p>{/if}
     </details>
   {/if}
 </Modal>

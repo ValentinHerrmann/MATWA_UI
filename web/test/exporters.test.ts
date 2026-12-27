@@ -20,7 +20,7 @@ import { de } from '../src/lib/i18n/de';
 const t = (k: keyof typeof de, p: Record<string, string | number> = {}) => de[k].replace(/\{(\w+)\}/g, (_, x: string) => String(p[x]));
 const proj = (id: number, title: string, capacity = 2, withdrawn = false): ProjectDto => ({ id, position: id, title, descriptionMd: '', capacity, withdrawn });
 const projects = [proj(1, 'Alpha'), proj(2, 'Beta', 1), proj(3, 'Gamma', 1, true)];
-const sub = (id: number, name: string, ranking: number[], comment: string | null = null): SubmissionDto => ({
+const sub = (id: number, name: string, ranking: (number | null)[], comment: string | null = null): SubmissionDto => ({
   id, name, ranking, comment, locked: true, source: 'student', createdAt: 0, updatedAt: 0,
 });
 const subs = [sub(1, 'Zoe', [2, 1]), sub(2, 'adam', [1], '=cmd'), sub(3, 'Ben', [1, 2, 3])];
@@ -43,6 +43,17 @@ describe('exporters', () => {
       ['Zoe', [2, 1], null],
     ]);
     expect(answersText('S', subs, projects, t)).toContain('Ben\r\n  1. Alpha\r\n  2. Beta\r\n  3. Gamma');
+  });
+
+  it('keeps empty ranks in the export, the re-import and the demand', () => {
+    const gap = [sub(1, 'Ada', [null, 2, null, 1])];
+    const table = answersTable(gap, projects, t, () => 'D');
+    expect(table[1]).toEqual(['Ada', '', '', 'Beta', '', 'Alpha', 'D']);
+    const { rows } = parseTable(toDelimited(table, 'csv'));
+    const [back] = buildRows(rows, guessColumns(rows), { projects, existing: new Set(), overwrite: false, minRank: 2, maxRank: 2 });
+    expect(back).toMatchObject({ ranking: [null, 2, null, 1], status: 'ok' });
+    expect(answersText('S', gap, projects, t)).toContain('Ada\r\n  1. –\r\n  2. Beta\r\n  3. –\r\n  4. Alpha');
+    expect(demandStats(gap, projects).map((r) => [r.byRank, r.any])).toEqual([[[0, 0, 0, 1], 1], [[0, 1, 0, 0], 1], [[0, 0, 0, 0], 0]]);
   });
 
   it('computes demand per rank', () => {
