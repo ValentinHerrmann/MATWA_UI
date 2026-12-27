@@ -71,6 +71,7 @@
       randomIds: excluded(true),
       projects: activeProjects.map((p) => ({ projectId: p.id, capacity: p.capacity })),
       seed: inst.seed,
+      removed: new Map(subs.map((s) => [s.id, s.removed])),
     });
     await api.post(`/api/admin/${survey.slug}/allocations`, {
       instanceHash: inst.instanceHash,
@@ -268,13 +269,30 @@
   // ------------------------------------------------------------------ actions
   const main = new Action();
   const act = (fn: () => Promise<unknown>) => main.run(async () => { await fn(); await data.reloadAll(); }, reasonMessage('transition'));
-  function publish(a: AllocationDto) {
-    const mustClose = survey.effectiveState === 'open' || survey.effectiveState === 'draft';
-    if (!confirm(mustClose ? t('alloc.confirmClosePublish', { name: nameOf(a) }) : t('alloc.confirmPublish', { name: nameOf(a) }))) return;
-    act(async () => {
-      if (mustClose) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
+
+  // Publishing asks in the page itself: browsers can suppress confirm(), and the button would then do nothing. Errors
+  // show up in the dialog as well, where they cannot be scrolled out of view.
+  const pub = new Action();
+  let pubOpen = $state(false);
+  let toPublish = $state<AllocationDto | null>(null);
+  function askPublish(a: AllocationDto) {
+    toPublish = a;
+    pub.error = null;
+    pubOpen = true;
+  }
+  async function publish() {
+    const a = toPublish;
+    if (!a || pub.busy) return;
+    const closing = surveyOpen; // what the dialog announced
+    const ok = await pub.run(async () => {
+      await data.reloadSurvey(); // it may have been closed meanwhile, e.g. by an attempt that failed halfway
+      if (closing && surveyOpen) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
       await api.post(`/api/admin/${survey.slug}/publish`, { allocationId: a.id });
-    }).then((ok) => ok && goto('publish'));
+    }, reasonMessage('transition'));
+    await data.reloadAll().catch(() => {});
+    if (!ok) return;
+    pubOpen = false;
+    goto('publish');
   }
   function remove(a: AllocationDto) {
     if (confirm(t('matching.confirmDelete'))) act(() => api.del(`/api/admin/${survey.slug}/allocations/${a.id}`));
@@ -463,7 +481,7 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('alloc.showList')}</button>
         {#if !a.published}
-          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => publish(a)}>
+          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => askPublish(a)}>
             {surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}
           </button>
         {/if}
@@ -498,6 +516,15 @@
       {#if Object.keys(detail.stats.matwa).length && subs.some((s) => s.ranking.includes(null))}<p class="hint">{t('alloc.gapNote')}</p>{/if}
     </details>
   {/if}
+</Modal>
+
+<Modal bind:open={pubOpen} title={surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}>
+  {#if toPublish}<p>{t(surveyOpen ? 'alloc.confirmClosePublish' : 'alloc.confirmPublish', { name: nameOf(toPublish) })}</p>{/if}
+  {#if pub.error}<p class="alert-error mt-3" role="alert">{pub.error}</p>{/if}
+  {#snippet footer()}
+    <button class="btn-secondary" onclick={() => (pubOpen = false)}>{t('common.cancel')}</button>
+    <button class="btn-primary" disabled={pub.busy} onclick={publish}>{surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}</button>
+  {/snippet}
 </Modal>
 
 <Modal bind:open={editOpen} title={t('matching.adjustTitle')} wide>

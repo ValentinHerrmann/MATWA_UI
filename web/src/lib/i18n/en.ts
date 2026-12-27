@@ -411,6 +411,8 @@ export const en: Record<keyof typeof de, string> = {
   'subs.empty': 'No answers yet.',
   'subs.edit': 'Edit answer',
   'subs.gapHint': 'Removing a choice leaves its rank empty, so the other choices keep theirs. ✕ on an empty rank closes the gap.',
+  'subs.removed': 'Do not assign at random',
+  'subs.removedHint': 'Removed options. If this person gets none of their choices, they are not drawn into a ticked one.',
   'subs.confirmDelete': 'Delete the answer of “{name}”?',
 
   'settings.rankChangeHint': 'Changes apply to new answers only.',
@@ -539,6 +541,7 @@ export const en: Record<keyof typeof de, string> = {
   'aimport.issue.noChoices': 'No choices',
   'aimport.issue.unknownProject': 'Unknown: “{value}”',
   'aimport.issue.repeated': 'Chosen twice: “{value}”',
+  'aimport.issue.gap': 'Empty cell before a choice: rank stays empty',
   'aimport.issue.duplicate': 'Name already in row {line}',
   'aimport.issue.exists': 'Already has an answer',
   'aimport.issue.tooFew': 'Fewer than {min} choices',

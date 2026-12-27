@@ -79,6 +79,16 @@ export function guessColumns(rows: string[][]): ColumnMap {
   return { hasHeader: false, name: 0, firstName: -1, lastName: -1, comment: -1, choices: Array.from({ length: Math.max(0, width - 1) }, (_, i) => i + 1) };
 }
 
+/**
+ * The choice columns that count. A column that is blank in every row is a spare one and would push all choices down by a
+ * rank, unless its header says that it is a choice (as in our own export when nobody has, say, a 1st choice any more).
+ */
+export function usedChoices(rows: string[][], map: ColumnMap): number[] {
+  const body = map.hasHeader ? rows.slice(1) : rows;
+  const isChoice = (col: number) => map.hasHeader && choiceIndex((rows[0]?.[col] ?? '').trim().toLowerCase().replace(/\s+/g, ' ')) !== null;
+  return map.choices.filter((col) => isChoice(col) || body.some((r) => (r[col] ?? '').trim() !== ''));
+}
+
 export type Issue =
   | { code: 'noName' }
   | { code: 'badName' }
@@ -86,6 +96,7 @@ export type Issue =
   | { code: 'noChoices' }
   | { code: 'unknownProject'; value: string }
   | { code: 'repeated'; value: string }
+  | { code: 'gap' }
   | { code: 'duplicate'; line: number }
   | { code: 'exists' }
   | { code: 'tooFew'; min: number }
@@ -145,6 +156,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
   const body = map.hasHeader ? rows.slice(1) : rows;
   const offset = map.hasHeader ? 2 : 1;
   const seen = new Map<string, number>();
+  const choices = usedChoices(rows, map);
   const minRank = Math.min(opts.minRank, opts.projects.length);
   return body.map((r, idx) => {
     const line = idx + offset;
@@ -156,9 +168,9 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     else if (!isValidName(name)) issues.push({ code: 'badName' });
     if (comment && comment.length > MAX_COMMENT) issues.push({ code: 'commentTooLong', max: MAX_COMMENT });
     const found: Ranking = [];
-    const cells = map.choices.map((col) => (r[col] ?? '').trim()).filter(Boolean);
+    const cells = choices.map((col) => (r[col] ?? '').trim()).filter(Boolean);
     const random = cells.length === 1 && RANDOM_RE.test(cellKey(cells[0]!)) && !opts.projects.some((p) => cellKey(p.title) === cellKey(cells[0]!));
-    for (const col of random ? [] : map.choices) {
+    for (const col of random ? [] : choices) {
       const cell = (r[col] ?? '').trim();
       if (!cell) {
         found.push(null);
@@ -180,6 +192,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     }
     const ranking = trimRanking(found);
     const chosen = countChoices(ranking);
+    if (chosen < ranking.length) issues.push({ code: 'gap' });
     if (!chosen && !random && !issues.some((i) => i.code === 'unknownProject')) issues.push({ code: 'noChoices' });
     else if (chosen && chosen < minRank) issues.push({ code: 'tooFew', min: minRank });
     if (chosen > opts.maxRank) issues.push({ code: 'tooMany', max: opts.maxRank });

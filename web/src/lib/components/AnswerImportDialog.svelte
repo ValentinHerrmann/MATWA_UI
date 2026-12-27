@@ -3,7 +3,7 @@
   import { normalizeName, type AdminSurveyDto, type BulkSubmissionResultDto, type SubmissionDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import { api } from '$lib/api';
-  import { buildRows, cellKey, guessColumns, parseTable, TEMPLATE_ANSWERS_CSV, unknownValues, type AnswerRow, type ColumnMap, type Issue, type Resolutions } from '$lib/answerImport';
+  import { buildRows, cellKey, guessColumns, parseTable, TEMPLATE_ANSWERS_CSV, unknownValues, usedChoices, type AnswerRow, type ColumnMap, type Issue, type Resolutions } from '$lib/answerImport';
   import { downloadText } from '$lib/format';
   import { decodeText } from '$lib/importer';
   import { t, type MessageKey } from '$lib/i18n/index.svelte';
@@ -29,6 +29,8 @@
   const projects = $derived(survey.projects.filter((p) => !p.withdrawn));
   const titles = $derived(new Map(projects.map((p) => [p.id, p.title])));
   const table = $derived(text.trim() ? parseTable(text).rows : []);
+  /** Selected choice columns without the blank ones, which are ignored. */
+  const used = $derived(map ? usedChoices(table, map) : []);
   const width = $derived(table.reduce((m, r) => Math.max(m, r.length), 0));
   const existing = $derived(new Set(subs.map((s) => normalizeName(s.name))));
 
@@ -145,11 +147,12 @@
           <span class="label">{t('aimport.choiceCols')}</span>
           <div class="flex flex-wrap gap-1.5">
             {#each Array(width) as _, i (i)}
-              {@const k = map.choices.indexOf(i)}
+              {@const on = map.choices.includes(i)}
+              {@const k = used.indexOf(i)}
               <button
                 type="button"
-                class="rounded border px-2 py-1 text-xs {k >= 0 ? 'border-brand-600 bg-brand-600 text-white dark:border-brand-400 dark:bg-brand-500' : 'border-neutral-300 dark:border-neutral-700'}"
-                aria-pressed={k >= 0}
+                class="rounded border px-2 py-1 text-xs {on ? 'border-brand-600 bg-brand-600 text-white dark:border-brand-400 dark:bg-brand-500' : 'border-neutral-300 dark:border-neutral-700'}"
+                aria-pressed={on}
                 onclick={() => toggleChoice(i)}>{k >= 0 ? `${k + 1}. ` : ''}{colLabel(i)}</button
               >
             {/each}

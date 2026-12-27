@@ -95,7 +95,8 @@ const ranking = z
  */
 const adminRanking = z
   .array(id.nullable())
-  .max(MAX_PROJECTS)
+  .max(MAX_PROJECTS * 2) // gaps need room too: a full ranking whose first choice was removed and added again is longer
+  .refine((r) => countChoices(r) <= MAX_PROJECTS, 'Too many choices')
   .refine((r) => r.length === 0 || countChoices(r) > 0, 'Only empty ranks')
   .transform(trimRanking)
   .refine((r) => new Set(r.filter((x) => x !== null)).size === countChoices(r), 'Duplicate project in ranking');
@@ -215,6 +216,8 @@ export const adminSubmissionPatchSchema = z
   .object({
     name: nameSchema.optional(),
     ranking: adminRanking.optional(),
+    /** Projects the teacher took out of the ranking. Ids that are ranked again are dropped. */
+    removed: z.array(id).max(MAX_PROJECTS).optional(),
     comment,
     locked: z.boolean().optional(),
   })
@@ -361,6 +364,8 @@ export interface SubmissionDto {
   name: string;
   /** Project ids, best first; null is a rank the teacher emptied. Empty for a random entry, see isRandomEntry. */
   ranking: Ranking;
+  /** Projects the teacher took out of the ranking: the random draw must not assign them to this person. */
+  removed: number[];
   comment: string | null;
   locked: boolean;
   source: 'student' | 'admin';

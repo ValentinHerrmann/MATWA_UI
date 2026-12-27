@@ -532,10 +532,12 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
     if (body.ranking) validateRankingProjects(deps, survey.id, body.ranking);
     const now = deps.now();
     const name = body.name !== undefined ? cleanDisplayName(body.name) : sub.name;
+    const ranking = body.ranking ?? sub.ranking;
     const data = {
       name,
       comment: body.comment === undefined ? sub.comment : body.comment,
-      ranking: body.ranking ?? sub.ranking,
+      ranking,
+      removed: [...new Set(body.removed ?? sub.removed)].filter((pid) => !ranking.includes(pid)),
     };
     try {
       db.prepare('UPDATE submissions SET name_tag = ?, data_enc = ?, locked = ?, updated_at = ? WHERE id = ?').run(

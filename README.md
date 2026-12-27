@@ -84,8 +84,8 @@ the encoding (UTF-8 or Windows-1252) are detected. Headers such as `Name;Komment
 `First name;Last name;Choice 1`, including the app's own export, are recognised, and the columns can be adjusted. A
 preview flags missing names, duplicate rows, names that already have a submission (skip or overwrite) and unknown
 project titles, which you can map to a project or ignore once for all rows. An empty cell before a later choice is kept as
-an empty rank. Imported submissions are locked and marked
-as entered by you. The import is a single request (`POST /api/admin/:slug/submissions/bulk`) and is all-or-nothing.
+an empty rank, with a note in the preview; a column that is blank in every row is ignored unless its header names a choice.
+Imported submissions are locked and marked as entered by you. The import is a single request (`POST /api/admin/:slug/submissions/bulk`) and is all-or-nothing.
 
 A random entry (see below) is exported with `Random option` / `Zufallsplatz` as the only choice, and the import reads it
 back.
@@ -171,8 +171,10 @@ algorithms reject a bracketed tie, and the *1-sided* algorithms ignore lecturer 
 
 **Empty ranks:** if you remove a choice from an answer (*Collect answers*, open an answer, ✕), its rank stays empty and
 the other choices keep theirs; a second ✕ closes the gap. MATWA's format has no empty rank, so each gap is sent as a
-placeholder project whose only place is taken by a placeholder student. The app leaves both out of its results. The app does not remember which project was
-removed: someone who gets none of their choices is drawn into any free place, which can be that project, so check the result.
+placeholder project whose only place is taken by a placeholder student. The app leaves both out of its results.
+The app remembers which options you removed: if the person gets none of their choices, they are not drawn into one of
+those. You can untick this per option in the same dialog. A new answer from the student, or an import that overwrites the
+answer, starts afresh.
 
 The dashboard leads the teacher through four numbered steps: **1 Options**, **2 Collect answers**,
 **3 Allocate**, **4 Publish** (plus Files and Settings).

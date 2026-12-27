@@ -73,12 +73,15 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await dialog.getByRole('button', { name: 'Remove “Compilers”' }).click();
   await expect(ranked).toContainText(['Empty', 'Databases', 'Networks']);
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+  // It is kept out of the random draw as well, also after saving.
+  await expect(dialog.getByRole('checkbox', { name: 'Compilers' })).toBeChecked();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(row.getByRole('cell').nth(2)).toHaveText('');
   await expect(row.getByRole('cell').nth(3)).toHaveText('Databases');
   await expect(row.getByRole('cell').nth(5)).toHaveText('2');
   // Dragging a choice out leaves a gap as well; one at the end disappears.
   await openRow();
+  await expect(dialog.getByRole('checkbox', { name: 'Compilers' })).toBeChecked();
   const drag = async (text: string) => {
     const from = (await ranked.filter({ hasText: text }).getByText(text).boundingBox())!;
     const to = (await dialog.getByRole('list', { name: 'Available options' }).getByRole('listitem').first().boundingBox())!;
@@ -88,6 +91,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
     await page.mouse.move(to.x + 60, to.y + 20, { steps: 15 });
     await page.waitForTimeout(400);
     await page.mouse.up();
+    await page.waitForTimeout(500); // the list settles after the drop
   };
   await drag('Databases');
   await expect(ranked).toHaveCount(3);
@@ -98,6 +102,25 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await expect(ranked).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(row.getByRole('cell').nth(2)).toHaveText('Networks');
+
+  // A choice removed after a keyboard drag stays removed when another one is dragged out.
+  await expect(dialog).toBeHidden();
+  await page.getByLabel('Search …').fill('Student 002');
+  await page.getByRole('button', { name: 'Student 002' }).click();
+  await expect(ranked).toContainText(['Databases', 'Networks', 'Graphics']);
+  await ranked.nth(0).focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(ranked).toContainText(['Networks', 'Databases', 'Graphics']);
+  await page.waitForTimeout(300); // list animation
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('button', { name: 'Remove “Graphics”' }).click();
+  await expect(ranked).toHaveCount(2);
+  await page.waitForTimeout(300); // list animation
+  await drag('Databases');
+  await expect(ranked).toHaveCount(1);
+  await expect(ranked).toContainText(['Networks']);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
   await page.getByLabel('Search …').fill('');
 
   // The demand table is one click away below the answers.

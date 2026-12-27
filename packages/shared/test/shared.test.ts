@@ -319,6 +319,9 @@ describe('schemas', () => {
     const admin = (ranking: unknown) => adminSubmissionPatchSchema.safeParse({ ranking });
     expect(admin([null, 1, null, 2, null]).data).toEqual({ ranking: [null, 1, null, 2] });
     expect(admin([]).data).toEqual({ ranking: [] }); // random entry
+    const full = Array.from({ length: 200 }, (_, i) => i + 1);
+    expect(admin([null, ...full]).success).toBe(true);
+    expect(admin([...full, 201]).success).toBe(false);
     for (const bad of [[null], [null, null], [null, 1, 1]]) expect(admin(bad).success).toBe(false);
   });
   it('fileKind', () => {
@@ -374,6 +377,27 @@ describe('CSV line numbers', () => {
   it('reports the source line, skipping blank lines and multi-line fields', () => {
     expect(() => parseOptionsCsv('title;capacity\n\nA;1\n"B\nb";x')).toThrow(/BAD_CAPACITY \(line 4\)/);
     expect(() => parseOptionsCsv('title;capacity\r\n\r\nA;1\r\n\r\nB;0')).toThrow(/BAD_CAPACITY \(line 5\)/);
+  });
+});
+
+describe('removed projects', () => {
+  const projects = [10, 20, 30].map((projectId) => ({ projectId, capacity: 1 }));
+  it('are never drawn, and nobody loses a place that a swap can provide', () => {
+    for (let i = 0; i < 100; i++) {
+      const input = { assignments: [{ submissionId: 1, projectId: null }], randomIds: [2, 3], projects, seed: `x${i}` };
+      const removed = new Map([[3, [10, 20]], [2, [10]]]);
+      expect(fillRandomly({ ...input, removed })).toEqual([{ submissionId: 1, projectId: 10 }, { submissionId: 2, projectId: 20 }, { submissionId: 3, projectId: 30 }]);
+      expect(fillRandomly({ ...input, removed: new Map([[1, []]]) })).toEqual(fillRandomly(input));
+    }
+    const only = { assignments: [{ submissionId: 1, projectId: null }], randomIds: [], projects: projects.slice(0, 1), seed: 's' };
+    expect(fillRandomly({ ...only, removed: new Map([[1, [10]]]) })).toEqual([{ submissionId: 1, projectId: null }]);
+  });
+  it('change the hash only when there are any', () => {
+    const hash = (removed?: number[]) =>
+      instanceHashMaterial(buildInstance({ students: [{ submissionId: 5, ranking: [10], removed }], projects, seed: 's' }));
+    expect(hash([])).toBe(hash());
+    expect(hash([99])).toBe(hash()); // not an active project
+    expect(hash([30, 20])).toBe(`${hash()}\nX:5>20.30`);
   });
 });
 

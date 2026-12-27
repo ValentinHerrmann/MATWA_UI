@@ -108,11 +108,13 @@
     commit(t('rank.announceMoved', { title: title(next[j]!.id), rank: j + 1 }));
   }
 
-  /** The ranked list before the current drag, to know which rank a choice left. */
+  /** Copy of the ranked list before the current drag, to know which rank a choice left (the library edits lists in place). */
   let before: Item[] = [];
   function considerRanked(e: CustomEvent<DndEvent<Item>>) {
-    if (!dragging) before = ranked;
-    dragging = true;
+    const { trigger } = e.detail.info;
+    if (trigger === TRIGGERS.DRAG_STARTED) before = ranked.slice();
+    // A keyboard drag ends with this event instead of a finalize.
+    dragging = trigger !== TRIGGERS.DRAG_STOPPED;
     ranked = e.detail.items;
   }
   function finalizeRanked(e: CustomEvent<DndEvent<Item>>) {
@@ -122,9 +124,10 @@
     else ranked = keepGaps ? e.detail.items : e.detail.items.slice(0, max);
     dragging = false;
     commit();
+    before = ranked.slice(); // a keyboard drag goes on after every step
   }
   function considerAvailable(e: CustomEvent<DndEvent<Item>>) {
-    dragging = true;
+    dragging = e.detail.info.trigger !== TRIGGERS.DRAG_STOPPED;
     available = e.detail.items;
   }
   function finalizeAvailable(e: CustomEvent<DndEvent<Item>>) {

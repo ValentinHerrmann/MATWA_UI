@@ -41,6 +41,8 @@ export interface InstanceStudent {
   submissionId: number;
   /** Ranked internal project ids, best first; null is an empty rank. */
   ranking: Ranking;
+  /** Projects the teacher took out of the ranking: the person must not be drawn into them (see fillRandomly). */
+  removed?: number[];
 }
 
 export interface InstanceProject {
@@ -78,9 +80,10 @@ export interface BuiltInstance {
    * The data the instance encodes, in MATWA order: [submissionId, ranked internal project ids (0 = gap)][] and
    * [projectId, capacity][]. The staleness hash is computed over this, NOT over `text`, so a change to the
    * text encoding (as happened with lecturer ties) never invalidates allocations stored by older versions.
-   * `random` holds the submission ids of the random entries, ascending.
+   * `random` holds the submission ids of the random entries, ascending; `removed` holds [submissionId, active projects
+   * the teacher took out of the ranking][], ascending, only for people who have any.
    */
-  semantic: { students: [number, number[]][]; projects: [number, number][]; random: number[] };
+  semantic: { students: [number, number[]][]; projects: [number, number][]; random: number[]; removed: [number, number[]][] };
 }
 
 export type InstanceWarning =
@@ -218,6 +221,9 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
       students: order.map((s) => [s.submissionId, s.prefs.map((mp) => (mp === null ? 0 : projectMap[mp]!))] as [number, number[]]),
       projects: input.projects.map((p) => [p.projectId, p.capacity] as [number, number]),
       random,
+      removed: sorted
+        .map((s) => [s.submissionId, (s.removed ?? []).filter((pid) => projectToMatwa.has(pid)).sort((a, b) => a - b)] as [number, number[]])
+        .filter(([, pids]) => pids.length > 0),
     },
   };
 }
@@ -226,13 +232,15 @@ export function buildInstance(input: BuildInstanceInput): BuiltInstance {
  * Canonical string that the instance hash is computed over. FROZEN FORMAT: changing it marks every stored
  * allocation as stale after an upgrade. It covers the seed and the encoded data (MATWA order of students and
  * projects, each student's ranking with 0 for a gap, capacities) but deliberately not the instance text encoding.
- * Random entries add a line only when there are any, so the hashes of surveys without them never changed.
+ * Random entries and removed projects each add a line only when there are any, so the hashes of surveys without them
+ * never changed.
  */
 export function instanceHashMaterial(inst: Pick<BuiltInstance, 'seed' | 'semantic'>): string {
   const students = inst.semantic.students.map(([sid, prefs]) => `${sid}>${prefs.join('.')}`).join(',');
   const projects = inst.semantic.projects.map(([pid, cap]) => `${pid}*${cap}`).join(',');
   const random = inst.semantic.random.length ? `\nR:${inst.semantic.random.join(',')}` : '';
-  return `data-v1\n${inst.seed}\nS:${students}\nP:${projects}${random}`;
+  const removed = inst.semantic.removed.length ? `\nX:${inst.semantic.removed.map(([sid, pids]) => `${sid}>${pids.join('.')}`).join(',')}` : '';
+  return `data-v1\n${inst.seed}\nS:${students}\nP:${projects}${random}${removed}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -246,13 +254,16 @@ export interface FillRandomlyInput {
   randomIds: number[];
   projects: InstanceProject[];
   seed: string;
+  /** Per submission id: projects this person must not be drawn into, because the teacher removed them. */
+  removed?: ReadonlyMap<number, readonly number[]>;
 }
 
 /**
  * Second phase after the matching: draws the places that are still free among the people without one. People who ranked
  * options come first, then the random entries; within each group the order is drawn too, which matters when there are
  * not enough places. Every free place is equally likely. Existing assignments stay as they are, capacities are never
- * exceeded, and the same input always gives the same result.
+ * exceeded, and the same input always gives the same result. Nobody is drawn into a project the teacher removed from
+ * their answer; if only such places are left, somebody drawn earlier moves to one of them, if they may.
  */
 export function fillRandomly(input: FillRandomlyInput): { submissionId: number; projectId: number | null }[] {
   const load = new Map<number, number>();
@@ -262,7 +273,30 @@ export function fillRandomly(input: FillRandomlyInput): { submissionId: number; 
   const drawn = (ids: number[], group: string) => seededShuffle(ids.slice().sort((a, b) => a - b), `${input.seed}:${group}`);
   const unplaced = input.assignments.filter((a) => a.projectId === null).map((a) => a.submissionId);
   const queue = [...drawn(unplaced, 'random-unplaced'), ...drawn(input.randomIds, 'random-entries')];
-  const got = new Map(queue.map((sid, i) => [sid, places[i] ?? null]));
+  const allowed = (sid: number, pid: number) => !input.removed?.get(sid)?.includes(pid);
+  const got = new Map<number, number>();
+  /** Gives `sid` the next free place they may have, or one that somebody drawn earlier can swap for a free one. */
+  const place = (sid: number, seen: Set<number>): boolean => {
+    const i = places.findIndex((pid) => allowed(sid, pid));
+    if (i >= 0) {
+      got.set(sid, places.splice(i, 1)[0]!);
+      return true;
+    }
+    for (const { projectId: pid } of input.projects) {
+      if (seen.has(pid) || !allowed(sid, pid)) continue;
+      seen.add(pid);
+      const holders = [...got].filter(([, p]) => p === pid).map(([h]) => h);
+      if (holders.some((h) => place(h, seen))) {
+        got.set(sid, pid);
+        return true;
+      }
+    }
+    return false;
+  };
+  for (const sid of queue) {
+    if (places.length === 0) break;
+    place(sid, new Set());
+  }
   return [
     ...input.assignments.map((a) => ({ submissionId: a.submissionId, projectId: a.projectId ?? got.get(a.submissionId) ?? null })),
     ...input.randomIds.map((sid) => ({ submissionId: sid, projectId: got.get(sid) ?? null })),

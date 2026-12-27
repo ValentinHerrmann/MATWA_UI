@@ -34,6 +34,11 @@
   let missingOpen = $state(false);
   let editOpen = $state(false);
   let editing = $state<{ id: number | null; name: string; ranking: Ranking; random: boolean; comment: string; locked: boolean }>({ id: null, name: '', ranking: [], random: false, comment: '', locked: true });
+  /** Options that were in the answer when it was opened, or removed from it before. */
+  let known = $state<number[]>([]);
+  /** Removed options the teacher allows for the random draw all the same. */
+  let allowed = $state<number[]>([]);
+  const removedNow = $derived(known.filter((id) => !editing.ranking.includes(id)));
 
   const titles = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
   const withdrawn = $derived(new Set(survey.projects.filter((p) => p.withdrawn).map((p) => p.id)));
@@ -114,11 +119,14 @@
 
   function openNew() {
     editing = { id: null, name: '', ranking: [], random: false, comment: '', locked: true };
+    known = allowed = [];
     act.error = null;
     editOpen = true;
   }
   function openEdit(s: SubmissionDto) {
     editing = { id: s.id, name: s.name, ranking: s.ranking.filter((id) => id === null || !withdrawn.has(id)), random: isRandomEntry(s), comment: s.comment ?? '', locked: s.locked };
+    known = activeProjects.map((p) => p.id).filter((id) => s.ranking.includes(id) || s.removed.includes(id));
+    allowed = [];
     act.error = null;
     editOpen = true;
   }
@@ -127,7 +135,7 @@
     const id = editing.id;
     const ok = await act.run(async () => {
       if (id === null) await api.post(`/api/admin/${survey.slug}/submissions`, body);
-      else await api.patch(`/api/admin/${survey.slug}/submissions/${id}`, { ...body, locked: editing.locked });
+      else await api.patch(`/api/admin/${survey.slug}/submissions/${id}`, { ...body, removed: removedNow.filter((x) => !allowed.includes(x)), locked: editing.locked });
       await refresh();
     }, nameTakenMsg);
     if (ok) editOpen = false;
@@ -273,6 +281,20 @@
     {#if !editing.random}
       <RankingEditor projects={activeProjects} bind:ranking={editing.ranking} min={1} max={activeProjects.length} showDetails={false} disabled={ro} keepGaps={editing.id !== null} />
       {#if editing.id !== null && !ro}<p class="hint">{t('subs.gapHint')}</p>{/if}
+    {/if}
+    {#if removedNow.length}
+      <fieldset>
+        <legend class="label">{t('subs.removed')}</legend>
+        <div class="flex flex-wrap gap-x-4 gap-y-1">
+          {#each removedNow as id (id)}
+            <label class="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={!allowed.includes(id)} onchange={(e) => (allowed = e.currentTarget.checked ? allowed.filter((x) => x !== id) : [...allowed, id])} />
+              <span class="break-anywhere">{titles.get(id)}</span>
+            </label>
+          {/each}
+        </div>
+        <p class="hint">{t('subs.removedHint')}</p>
+      </fieldset>
     {/if}
     <div>
       <label class="label" for="sc">{t('student.comment')}</label>

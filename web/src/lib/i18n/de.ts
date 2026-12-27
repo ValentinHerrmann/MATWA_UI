@@ -409,6 +409,8 @@ export const de = {
   'subs.empty': 'Noch keine Antworten.',
   'subs.edit': 'Antwort bearbeiten',
   'subs.gapHint': 'Wird ein Wunsch entfernt, bleibt sein Platz leer und die anderen Wünsche bleiben, wo sie sind. ✕ auf einem leeren Platz schließt die Lücke.',
+  'subs.removed': 'Nicht per Zufall zuteilen',
+  'subs.removedHint': 'Entfernte Wahlmöglichkeiten. Bleibt die Person ohne Wunschplatz, wird sie in keine der angehakten gelost.',
   'subs.confirmDelete': 'Antwort von „{name}“ löschen?',
 
   'settings.rankChangeHint': 'Änderungen gelten nur für neue Antworten.',
@@ -537,6 +539,7 @@ export const de = {
   'aimport.issue.noChoices': 'Keine Wünsche',
   'aimport.issue.unknownProject': 'Unbekannt: „{value}“',
   'aimport.issue.repeated': 'Doppelt gewählt: „{value}“',
+  'aimport.issue.gap': 'Leere Zelle vor einem Wunsch: Rang bleibt leer',
   'aimport.issue.duplicate': 'Name schon in Zeile {line}',
   'aimport.issue.exists': 'Hat schon eine Antwort',
   'aimport.issue.tooFew': 'Weniger als {min} Wünsche',

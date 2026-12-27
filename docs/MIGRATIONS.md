@@ -65,7 +65,7 @@ docker compose run --rm app node dist/cli.js migrate --dry-run
    `packages/shared/src/matwa.ts` are frozen. Changing either one marks every stored allocation as
    "outdated". Changing the instance text encoding is safe, because the hash covers the data, not
    the text. New data may only be added as an extra line that is absent for all existing data, like the
-   `R:` line for random entries (v3).
+   `R:` line for random entries (v3) and the `X:` line for projects removed from an answer.
 
 ## Adding a migration (checklist)
 

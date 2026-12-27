@@ -255,6 +255,11 @@ describe('matching, publishing and results', () => {
 
     for (const ranking of [[null], [null, null], [null, b, b], [null, 99999]]) expect((await admin.patch(url, { ranking })).status).toBe(422);
     expect((await json(await admin.patch(url, { ranking: [null, b, null] }))).ranking).toEqual([null, b]);
+    // Removed projects are remembered until they are ranked again, whatever else is edited.
+    expect((await json(await admin.patch(url, { removed: [a, b] }))).removed).toEqual([a]);
+    expect((await json(await admin.patch(url, { comment: 'x' }))).removed).toEqual([a]);
+    expect((await json(await admin.patch(url, { ranking: [a, b] }))).removed).toEqual([]);
+    expect((await json(await admin.patch(url, { ranking: [null, b], removed: [a], comment: 'hi' }))).removed).toEqual([a]);
 
     const allocs = await json(await admin.get(`/api/admin/${slug}/allocations`));
     expect(allocs.find((x: any) => x.id === before.alloc.id).stale).toBe(true);

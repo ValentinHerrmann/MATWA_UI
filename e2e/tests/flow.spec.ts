@@ -279,8 +279,8 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   // Publishing from an open survey closes it first.
-  admin.once('dialog', (d) => d.accept());
   await admin.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await admin.getByRole('dialog').getByRole('button', { name: 'Close survey and publish' }).click();
   await expect(admin.getByText(/The allocation has been published since/)).toBeVisible();
   await expect(admin.getByRole('heading', { name: 'Published allocation' })).toBeVisible();
   await shot(admin, 'admin-publish');
@@ -398,8 +398,14 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
   await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toHaveCount(3);
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
   await shot(page, 'admin-allocate-browser');
-  page.on('dialog', (d) => d.accept());
+  // Publishing works in a browser that suppresses confirm(), and can be retried when it failed after closing the survey.
+  await page.evaluate(() => (window.confirm = () => false));
+  await page.route('**/publish', (route) => route.abort(), { times: 1 });
   await page.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close survey and publish' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Cannot reach the server');
+  errors.length = 0; // the aborted request
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Publish', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });
