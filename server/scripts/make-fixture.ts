@@ -59,7 +59,7 @@ await make({
 
 // 2) Open survey: withdrawn project, unicode names, unlocked + admin-created submissions, files
 {
-  const { admin, slug } = await make({ title: 'Offene Umfrage', minRank: 1, maxRank: 4 });
+  const { admin, slug } = await make({ title: 'Offene Umfrage', minRank: 1, maxRank: 4, randomEnabled: true });
   await j(await admin.post(`/api/admin/${slug}/projects`, { title: 'Delta 🚀', descriptionMd: 'D'.repeat(20000), capacity: 1000 }));
   await openSurvey(admin, slug);
   const st = await j(await admin.get(`/api/admin/${slug}`));
@@ -67,6 +67,7 @@ await make({
   await studentSubmit(ctx, slug, 'Zoë 🎉', [a, b, g, d]);
   await studentSubmit(ctx, slug, 'Ömer Çelik', [d]);
   await studentSubmit(ctx, slug, "O'Brien; \"quoted\"", [g, a]);
+  await j(await studentSubmit(ctx, slug, 'Egal Hauptsache', []));
   const s = studentClient(ctx, slug, '203.0.113.60');
   await j(await s.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' }));
   await j(await s.post(`/api/s/${slug}/submissions`, { name: 'Max Mustermann', ranking: [b], comment: 'K'.repeat(2000) }));
@@ -90,6 +91,7 @@ await make({
   await studentSubmit(ctx, slug, 'Anna', [a, b]);
   await studentSubmit(ctx, slug, 'Ben', [a, g]);
   await studentSubmit(ctx, slug, 'Cem', [b, a, g]);
+  const late = await j(await admin.post(`/api/admin/${slug}/submissions`, { name: 'Dora (ohne Abgabe)', ranking: [] }));
   await j(await admin.post(`/api/admin/${slug}/transition`, { to: 'closed' }));
   const inst = await j(await admin.post(`/api/admin/${slug}/instance`, { seed: 'fixture-seed-3' }));
   const ids = Object.values(inst.studentMap) as number[];
@@ -99,7 +101,7 @@ await make({
       seed: inst.seed,
       algorithm: 'Greedy (1-sided preferences)',
       source: 'matws',
-      assignments: ids.map((sid, i) => ({ submissionId: sid, projectId: [a, b, g][i % 3] })),
+      assignments: [...ids.map((sid, i) => ({ submissionId: sid, projectId: [a, b, g][i % 3] })), { submissionId: late.id, projectId: a }],
       matwaStats: { Size: '3', 'Profile (Student)': '(2, 1)' },
       rawResult: [{ status: 'success', matchings: [] }],
     }),

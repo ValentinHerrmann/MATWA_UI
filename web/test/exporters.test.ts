@@ -71,6 +71,22 @@ describe('exporters', () => {
     expect(allocationText('S', lines, projects, t)).toContain('Alpha (1/2)\r\n  - adam');
   });
 
+  it('marks random entries and reads them back', () => {
+    const list = [sub(1, 'Zoe', []), sub(2, 'Ben', [2, 1])];
+    const table = answersTable(list, projects, t, () => 'D');
+    expect(table[2]).toEqual(['Zoe', '', 'Zufallsplatz', '', 'D']);
+    expect(answersTable([list[0]!], projects, t, () => 'D')[1]).toEqual(['Zoe', '', 'Zufallsplatz', 'D']);
+    expect(answersText('S', list, projects, t)).toContain('Zoe\r\n  Zufallsplatz');
+    const { rows } = parseTable(toDelimited(table, 'csv'));
+    const back = buildRows(rows, guessColumns(rows), { projects, existing: new Set(), overwrite: false, minRank: 1, maxRank: 3 });
+    expect(back.map((r) => [r.name, r.ranking, r.random, r.status])).toEqual([
+      ['Ben', [2, 1], false, 'ok'],
+      ['Zoe', [], true, 'ok'],
+    ]);
+    const lines = allocationLines({ id: 1, assignments: [{ submissionId: 1, projectId: 1 }] } as AllocationDto, list, projects);
+    expect(allocationTable(lines, t)[1]).toEqual(['Zoe', 'Alpha', 'Zufallsplatz']);
+  });
+
   it('exports projects as options.csv and makes file names', () => {
     expect(optionsCsv(projects)).toBe('﻿title;description;capacity\r\nAlpha;;2\r\nBeta;;1\r\n');
     const img = { ...proj(4, 'Delta'), descriptionMd: 'Hi ![x](/api/files/123e4567-e89b-42d3-a456-426614174000)' };

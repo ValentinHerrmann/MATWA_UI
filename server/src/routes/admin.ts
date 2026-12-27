@@ -10,6 +10,7 @@ import {
   formatInZone,
   instanceRequestSchema,
   InstanceError,
+  isRandomEntry,
   linkRotateSchema,
   normalizeName,
   patchProjectSchema,
@@ -278,6 +279,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       min_rank: body.minRank ?? survey.min_rank,
       max_rank: body.maxRank ?? survey.max_rank,
       comment_enabled: body.commentEnabled === undefined ? survey.comment_enabled : body.commentEnabled ? 1 : 0,
+      random_enabled: body.randomEnabled === undefined ? survey.random_enabled : body.randomEnabled ? 1 : 0,
       closes_at: body.closesAt === undefined ? survey.closes_at : body.closesAt,
       expires_at: body.expiresAt ?? survey.expires_at,
       timezone: body.timezone ?? survey.timezone,
@@ -305,7 +307,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
     const res = db
       .prepare(
         `UPDATE surveys SET content_enc = ?, student_info_enc = ?, results_info_enc = ?, secrets_enc = ?, min_rank = ?,
-           max_rank = ?, comment_enabled = ?, closes_at = ?, expires_at = ?, timezone = ?, results_mode = ?,
+           max_rank = ?, comment_enabled = ?, random_enabled = ?, closes_at = ?, expires_at = ?, timezone = ?, results_mode = ?,
            student_wrap = ?, student_wrap_legacy = ?, results_wrap = ?, results_wrap_legacy = ?,
            access_epoch = access_epoch + ?, results_epoch = results_epoch + ?, rev = rev + 1, updated_at = ?
          WHERE id = ? AND rev = ?`,
@@ -318,6 +320,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
         next.min_rank,
         next.max_rank,
         next.comment_enabled,
+        next.random_enabled,
         next.closes_at,
         next.expires_at,
         next.timezone,
@@ -474,6 +477,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       }
     });
     const now = deps.now();
+    const locked = body.locked ? 1 : 0;
     const prepared = body.items.map((item) => {
       const name = cleanDisplayName(item.name);
       return {
@@ -504,12 +508,12 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       }
       const ins = db.prepare(
         `INSERT INTO submissions (survey_id, name_tag, data_enc, locked, source, created_at, updated_at)
-         VALUES (?, ?, ?, 1, 'admin', ?, ?)`,
+         VALUES (?, ?, ?, ?, 'admin', ?, ?)`,
       );
-      for (const index of toInsert) ins.run(survey.id, prepared[index]!.tag, prepared[index]!.dataEnc, now, now);
-      // An imported answer replaces the old one completely: locked and marked as entered by the admin, as on create.
-      const upd = db.prepare(`UPDATE submissions SET data_enc = ?, locked = 1, source = 'admin', updated_at = ? WHERE id = ? AND survey_id = ?`);
-      for (const { index, id } of toUpdate) upd.run(prepared[index]!.dataEnc, now, id, survey.id);
+      for (const index of toInsert) ins.run(survey.id, prepared[index]!.tag, prepared[index]!.dataEnc, locked, now, now);
+      // An imported answer replaces the old one completely and is marked as entered by the admin, as on create.
+      const upd = db.prepare(`UPDATE submissions SET data_enc = ?, locked = ?, source = 'admin', updated_at = ? WHERE id = ? AND survey_id = ?`);
+      for (const { index, id } of toUpdate) upd.run(prepared[index]!.dataEnc, locked, now, id, survey.id);
       out.created = toInsert.length;
       out.updated = toUpdate.length;
       return out;
@@ -561,7 +565,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
     const { survey } = view;
     const projects = new Map(view.projects().map((p) => [p.id, p.title]));
     const subs = view.submissions();
-    const maxLen = subs.reduce((m, s) => Math.max(m, s.ranking.length), 0);
+    const maxLen = subs.reduce((m, s) => Math.max(m, s.ranking.length, 1), 0);
     const lang = (c.req.query('lang') ?? 'de') === 'en' ? 'en' : 'de';
     const header = [lang === 'de' ? 'Name' : 'Name', lang === 'de' ? 'Kommentar' : 'Comment'];
     for (let i = 1; i <= maxLen; i++) header.push(lang === 'de' ? `Wunsch ${i}` : `Choice ${i}`);
@@ -570,6 +574,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
     for (const s of subs) {
       const row = [s.name, s.comment ?? ''];
       for (let i = 0; i < maxLen; i++) row.push(s.ranking[i] !== undefined ? (projects.get(s.ranking[i]!) ?? '') : '');
+      if (isRandomEntry(s)) row[2] = lang === 'de' ? 'Zufallsplatz' : 'Random option';
       row.push(formatInZone(s.updatedAt, survey.timezone, lang === 'de' ? 'de-DE' : 'en-GB'));
       lines.push(row.map(csvCell).join(';'));
     }
@@ -630,14 +635,17 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
         throw new ApiError(409, 'STALE_INSTANCE', 'Survey data changed since the instance was built; run the matching again');
       }
       const included = new Set(Object.values(built.built.studentMap));
+      // People outside the instance (random entries, only withdrawn options) are placed after the matching; an entry for
+      // them is optional.
+      const excluded = new Set(built.built.excluded.map((e) => e.submissionId));
       const seen = new Set<number>();
       for (const a of body.assignments) {
-        if (!included.has(a.submissionId) || seen.has(a.submissionId)) {
+        if (!(included.has(a.submissionId) || excluded.has(a.submissionId)) || seen.has(a.submissionId)) {
           throw new ApiError(422, 'VALIDATION', `Invalid or duplicate submission ${a.submissionId}`);
         }
         seen.add(a.submissionId);
       }
-      if (seen.size !== included.size) throw new ApiError(422, 'VALIDATION', 'Every student of the instance needs an entry');
+      if ([...included].some((sid) => !seen.has(sid))) throw new ApiError(422, 'VALIDATION', 'Every student of the instance needs an entry');
       const active = new Map(listProjectMeta(db, survey.id, true).map((p) => [p.id, p.capacity]));
       const load = new Map<number, number>();
       for (const a of body.assignments) {
@@ -656,7 +664,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       }
       const all = [
         ...body.assignments,
-        ...built.built.excluded.map((e) => ({ submissionId: e.submissionId, projectId: null as number | null })),
+        ...[...excluded].filter((sid) => !seen.has(sid)).map((sid) => ({ submissionId: sid, projectId: null as number | null })),
       ];
       const profile = rankProfile(all, rankingsBySubmission(subs));
       const stats: AllocationStats = { v: 1, ...profile, matwa: body.matwaStats ?? {} };

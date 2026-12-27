@@ -19,6 +19,7 @@ export const importManifestSchema = z.object({
       minRank: z.number().int().min(1).max(MAX_PROJECTS).optional(),
       maxRank: z.number().int().min(1).max(MAX_PROJECTS).optional(),
       commentEnabled: z.boolean().optional(),
+      randomEnabled: z.boolean().optional(),
       /** Local date-time in `timezone`, e.g. "2027-01-31T23:59". */
       closesAt: z
         .string()
