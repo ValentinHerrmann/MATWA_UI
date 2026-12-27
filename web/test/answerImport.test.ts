@@ -83,6 +83,9 @@ describe('random entries', () => {
   it('an option with that title wins', () => {
     expect(one(['Random'], { projects: [{ id: 5, title: 'Random' }] })).toMatchObject({ random: false, ranking: [5] });
   });
+  it('an option that only starts the same way does not', () => {
+    expect(one(['Random option'], { projects: [{ id: 5, title: 'Random options in finance' }] })).toMatchObject({ random: true, ranking: [], status: 'ok' });
+  });
 });
 
 describe('round trips and limits', () => {

@@ -98,6 +98,8 @@
             const res = await api.post<BulkSubmissionResultDto>(`/api/admin/${survey.slug}/submissions/bulk`, {
               items: add.map((name) => ({ name, ranking: [], comment: null })),
               onConflict: 'skip',
+              // Whoever answers after all, while the survey accepts answers, replaces the entry.
+              locked: false,
             });
             total.added = res.created;
           }

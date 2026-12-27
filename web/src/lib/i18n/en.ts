@@ -475,7 +475,7 @@ export const en: Record<keyof typeof de, string> = {
   'subs.randomHint': 'No choices: after the allocation, the person gets one of the remaining places at random.',
   'missing.open': 'Add missing students',
   'missing.title': 'Add missing students',
-  'missing.intro': 'Add students who have not answered. After the allocation, they get one of the remaining places at random.',
+  'missing.intro': 'Add students who have not answered. After the allocation, they get one of the remaining places at random. While the survey is open, they can still send their own answer, which then replaces the entry.',
   'missing.mode': 'Method',
   'missing.modeNames': 'Enter names',
   'missing.modeList': 'Compare with full list',

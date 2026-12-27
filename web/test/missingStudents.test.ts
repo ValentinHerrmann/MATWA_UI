@@ -21,6 +21,40 @@ describe('readNames', () => {
     expect(readNames(text)).toMatchObject({ names: ['Lovelace Ada', 'Turing Alan'], guessedOrder: true });
     expect(readNames(text, true).names).toEqual(['Ada Lovelace', 'Alan Turing']);
   });
+  it('reads "Name; Vorname" as last and first name', () => {
+    expect(readNames('Name;Vorname\nLovelace;Ada\nHopper;Grace').names).toEqual(['Ada Lovelace', 'Grace Hopper']);
+    expect(readNames('Vorname\tName\nAda\tLovelace').names).toEqual(['Ada Lovelace']);
+    expect(readNames('Name;Vorname\nAda Lovelace;Ada').names).toEqual(['Ada Lovelace']);
+  });
+  it('recognises other header rows', () => {
+    for (const h of ['Schüler:in', 'Schüler', 'Schüler*innen', 'Schülerin', 'Student:in', 'Name der Schüler:innen', 'Teilnehmende', 'Students', 'Vorname Nachname'])
+      expect(readNames(`${h}\nAda Lovelace`).names, h).toEqual(['Ada Lovelace']);
+    expect(readNames('Nachname, Vorname;Klasse\nLovelace, Ada;9b').names).toEqual(['Ada Lovelace']);
+    expect(readNames('Nachname, Vorname\nLovelace, Ada').names).toEqual(['Ada Lovelace']);
+    expect(readNames('Familienname;Rufname\nLovelace;Ada').names).toEqual(['Ada Lovelace']);
+  });
+  it('ignores list numbers and classes without losing a part of the name', () => {
+    expect(readNames('1 Lovelace, Ada\n2 Turing, Alan').names).toEqual(['Ada Lovelace', 'Alan Turing']);
+    expect(readNames('1. Ada Lovelace\n2. Alan Turing').names).toEqual(['Ada Lovelace', 'Alan Turing']);
+    expect(readNames('Lovelace, Ada (9b)').names).toEqual(['Ada Lovelace']);
+    expect(readNames('Lovelace (9b)\tAda').names).toEqual(['Lovelace Ada']);
+    expect(readNames('Student 001\nStudent 002').names).toEqual(['Student 001', 'Student 002']);
+  });
+  it('does not take another text column for a part of the name', () => {
+    expect(readNames('Ada Lovelace;weiblich\nMax M;männlich')).toMatchObject({ names: ['Ada Lovelace', 'Max M'], guessedOrder: false });
+    expect(readNames('Ada Lovelace\tInformatik\nAlan Turing\tPhysik\nCher\tPhysik').names).toEqual(['Ada Lovelace', 'Alan Turing', 'Cher']);
+    expect(readNames('Ada Lovelace,Kurs A\nAlan Turing,Kurs A\nGrace Hopper,Kurs A').names).toEqual(['Ada Lovelace', 'Alan Turing', 'Grace Hopper']);
+    // ... but last names of several words stay with their first name.
+    expect(readNames('von Braun;Wernher\nvon der Leyen;Ursula', true).names).toEqual(['Wernher von Braun', 'Ursula von der Leyen']);
+    expect(readNames('García López, Ana\nTuring, Alan').names).toEqual(['Ana García López', 'Alan Turing']);
+  });
+  it('reads several full names on one line', () => {
+    const all = ['Ada Lovelace', 'Alan Turing', 'Grace Hopper'];
+    expect(readNames(all.join(', ')).names).toEqual(all);
+    expect(readNames(all.join('; ')).names).toEqual(all);
+    expect(readNames('Ada Lovelace, Cher, Grace Hopper').names).toEqual(['Ada Lovelace', 'Cher', 'Grace Hopper']);
+    expect(readNames('Ada Lovelace, Alan Turing\nGrace Hopper').names).toEqual(all);
+  });
   it('reports names that are too long and ignores empty input', () => {
     expect(readNames(`${'x'.repeat(101)}\nOk`)).toMatchObject({ names: ['Ok'], invalid: ['x'.repeat(101)] });
     expect(readNames('  \n').names).toEqual([]);

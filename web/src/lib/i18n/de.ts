@@ -473,7 +473,7 @@ export const de = {
   'subs.randomHint': 'Ohne Prioritäten: Die Person bekommt nach der Zuteilung einen der übrigen Plätze per Los.',
   'missing.open': 'Fehlende ergänzen',
   'missing.title': 'Fehlende Schüler:innen ergänzen',
-  'missing.intro': 'Trage Schüler:innen ein, die nicht abgegeben haben. Sie bekommen nach der Zuteilung einen der übrigen Plätze per Los.',
+  'missing.intro': 'Trage Schüler:innen ein, die nicht abgegeben haben. Sie bekommen nach der Zuteilung einen der übrigen Plätze per Los. Solange die Umfrage läuft, können sie noch selbst abgeben; ihre Abgabe ersetzt dann den Eintrag.',
   'missing.mode': 'Vorgehen',
   'missing.modeNames': 'Namen eingeben',
   'missing.modeList': 'Mit Gesamtliste vergleichen',

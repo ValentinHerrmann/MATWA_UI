@@ -541,6 +541,17 @@ describe('random entries', () => {
     expect((await studentSubmit(ctx, slug, 'Anna', [])).status).toBe(422);
   });
 
+  it('an unlocked entry added in bulk is replaced by the student\'s own answer; imports stay locked', async () => {
+    const { admin, slug, base, a, b } = await setup();
+    await admin.post(`${base}/submissions/bulk`, { items: [{ name: 'Anna', ranking: [] }], locked: false });
+    await admin.post(`${base}/submissions/bulk`, { items: [{ name: 'Ben', ranking: [a, b] }] });
+    expect((await studentSubmit(ctx, slug, 'Anna', [b, a])).status).toBe(201);
+    expect((await studentSubmit(ctx, slug, 'Anna', [a, b])).status).toBe(409);
+    expect((await studentSubmit(ctx, slug, 'Ben', [b, a])).status).toBe(409);
+    const subs = await json(await admin.get(`${base}/submissions`));
+    expect(subs.find((s: any) => s.name === 'Anna')).toMatchObject({ ranking: [b, a], source: 'student', locked: true });
+  });
+
   it('can be set when creating the survey', async () => {
     const { admin, slug } = await setup({ randomEnabled: true });
     expect((await adminState(admin, slug)).randomEnabled).toBe(true);

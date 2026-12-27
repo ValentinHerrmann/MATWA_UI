@@ -81,6 +81,8 @@ test('random option: chosen by a student, added for missing students, drawn afte
   await expect(page.getByText('5 answers').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Grace Hopper' })).toBeVisible();
   await expect(page.getByText('Grase Hopper')).toHaveCount(0);
+  // Added entries stay unlocked, so the student can still answer.
+  await expect(page.getByRole('row').filter({ hasText: 'Emmy Noether' })).toContainText('Unlocked');
 
   // Five people, five places: everyone gets one, and the lists say who was drawn.
   await nav.getByRole('link', { name: /Allocate/ }).click();

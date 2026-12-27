@@ -191,6 +191,8 @@ export const adminSubmissionBulkSchema = z.object({
     .min(1)
     .max(MAX_BULK_SUBMISSIONS),
   onConflict: z.enum(['skip', 'overwrite']).default('skip'),
+  /** false: students can still send their own answer, which replaces the entry. */
+  locked: z.boolean().default(true),
 });
 export type AdminSubmissionBulkInput = z.infer<typeof adminSubmissionBulkSchema>;
 export interface BulkSubmissionResultDto {

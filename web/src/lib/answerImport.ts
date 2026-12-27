@@ -156,7 +156,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     if (comment && comment.length > MAX_COMMENT) issues.push({ code: 'commentTooLong', max: MAX_COMMENT });
     const ranking: number[] = [];
     const cells = map.choices.map((col) => (r[col] ?? '').trim()).filter(Boolean);
-    const random = cells.length === 1 && RANDOM_RE.test(cellKey(cells[0]!)) && matchProject(cells[0]!, opts.projects) === null;
+    const random = cells.length === 1 && RANDOM_RE.test(cellKey(cells[0]!)) && !opts.projects.some((p) => cellKey(p.title) === cellKey(cells[0]!));
     for (const col of random ? [] : map.choices) {
       const cell = (r[col] ?? '').trim();
       if (!cell) continue;

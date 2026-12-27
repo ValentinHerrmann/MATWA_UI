@@ -116,6 +116,9 @@ the places left after the matching, drawn at random.
     `ü`/`ue` do not matter. Answers that are not on the list are shown separately and can be matched to a missing student by
     hand; similar names are suggested. A matched answer takes the name from the list.
 
+  Entries added this way are unlocked: as long as the survey accepts answers, students can still send their own answer,
+  which replaces the entry.
+
   The list is compared in the browser and not saved. Only added and matched names are sent to the server.
 
 ## Demo survey

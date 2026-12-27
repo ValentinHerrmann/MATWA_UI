@@ -477,6 +477,7 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       }
     });
     const now = deps.now();
+    const locked = body.locked ? 1 : 0;
     const prepared = body.items.map((item) => {
       const name = cleanDisplayName(item.name);
       return {
@@ -507,12 +508,12 @@ export function registerAdminRoutes(app: Hono, deps: AppDeps): void {
       }
       const ins = db.prepare(
         `INSERT INTO submissions (survey_id, name_tag, data_enc, locked, source, created_at, updated_at)
-         VALUES (?, ?, ?, 1, 'admin', ?, ?)`,
+         VALUES (?, ?, ?, ?, 'admin', ?, ?)`,
       );
-      for (const index of toInsert) ins.run(survey.id, prepared[index]!.tag, prepared[index]!.dataEnc, now, now);
-      // An imported answer replaces the old one completely: locked and marked as entered by the admin, as on create.
-      const upd = db.prepare(`UPDATE submissions SET data_enc = ?, locked = 1, source = 'admin', updated_at = ? WHERE id = ? AND survey_id = ?`);
-      for (const { index, id } of toUpdate) upd.run(prepared[index]!.dataEnc, now, id, survey.id);
+      for (const index of toInsert) ins.run(survey.id, prepared[index]!.tag, prepared[index]!.dataEnc, locked, now, now);
+      // An imported answer replaces the old one completely and is marked as entered by the admin, as on create.
+      const upd = db.prepare(`UPDATE submissions SET data_enc = ?, locked = ?, source = 'admin', updated_at = ? WHERE id = ? AND survey_id = ?`);
+      for (const { index, id } of toUpdate) upd.run(prepared[index]!.dataEnc, locked, now, id, survey.id);
       out.created = toInsert.length;
       out.updated = toUpdate.length;
       return out;
