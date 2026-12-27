@@ -54,8 +54,6 @@
   const progress = new CalcProgress();
   onDestroy(() => progress.stopTicker());
   let panel = $state<HTMLElement>();
-  /** A variant failed although MATWA (or the solver) was available, so nothing replaces it. */
-  let incomplete = false;
   /** Shown when MATWA did not (fully) do the last calculation. */
   let notice = $state<'local' | 'partial' | null>(null);
   /** Ids of the results of the last calculation, marked as new. */
@@ -129,7 +127,6 @@
         }
       }
       const unreachable = errors.some(isUnreachable);
-      if (errors.length && !unreachable) incomplete = true;
       progress.endStep(step, unreachable || errors.length === list.length ? 'failed' : 'done', unreachable);
       await data.reloadAllocations();
       fresh = new Set([...fresh, ...data.allocations.map((a) => a.id).filter((id) => !before.has(id))]);
@@ -181,13 +178,20 @@
     }
   }
 
+  /** Whether a variant failed or was skipped and this browser did not calculate one of the same kind instead. */
+  function variantMissing(): boolean {
+    const kind = (algorithm: string) => allocationKind({ source: 'matws', algorithm });
+    const names = Object.keys(runState);
+    const replaced = new Set(names.filter((a) => isLocalAlgorithm(a) && runState[a]!.status === 'done').map(kind));
+    return names.some((a) => runState[a]!.status === 'error' && !replaced.has(kind(a)));
+  }
+
   /** The one-button path: prepare the data and let MATWA calculate, or this browser if MATWA is down. */
   async function calculate() {
     advanced.error = null;
     runState = {};
     notice = null;
     fresh = new Set();
-    incomplete = false;
     progress.start();
     // "Recalculate" is also offered further down the page.
     void tick().then(() => panel?.scrollIntoView({ block: 'nearest' }));
@@ -202,7 +206,7 @@
       },
       (e) => (e instanceof SolverLoadError ? t('alloc.solverLoadError') : null) ?? reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
     );
-    progress.finish(ok && !incomplete);
+    progress.finish(ok && !variantMissing());
     running = false;
   }
 

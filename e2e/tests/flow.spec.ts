@@ -380,8 +380,10 @@ const MATWS = 'https://matws.optimalmatching.com/**';
 
 const MATWA_ALGORITHMS = ['Stable (Student Optimal)', 'Generous (1-sided preferences)', 'Cost-Optimal (1-sided preferences)', 'Greedy (1-sided preferences)'];
 
-/** Answers like MATWA. `check` delays the first answer; `run` may delay an algorithm return false to drop the connection or 'failure' to report an error. */
-async function mockMatwa(page: Page, { check, run }: { check?: () => Promise<void>; run?: (algorithm: string) => boolean | 'failure' | Promise<boolean | 'failure'> }) {
+type MockAnswer = boolean | 'failure' | 'down';
+
+/** Answers like MATWA. `check` delays the first answer; `run` may delay an algorithm return false to drop the connection, 'failure' to report an error or 'down' for HTTP 502. */
+async function mockMatwa(page: Page, { check, run }: { check?: () => Promise<void>; run?: (algorithm: string) => MockAnswer | Promise<MockAnswer> }) {
   const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type' };
   await page.route(MATWS, async (route) => {
     const request = route.request();
@@ -394,6 +396,7 @@ async function mockMatwa(page: Page, { check, run }: { check?: () => Promise<voi
     const body = request.postDataJSON() as { algorithms: string; fileContents: string[] };
     const answer = run ? await run(body.algorithms) : true;
     if (!answer) return route.abort();
+    if (answer === 'down') return route.fulfill({ status: 502, headers, body: '' });
     if (answer === 'failure') return route.fulfill({ headers, json: [{ status: 'failure', description: 'Algorithm failed' }] });
     const text = firstFreeChoice(decodeURI(body.fileContents[0]!));
     return route.fulfill({ headers, json: [{ status: 'success', matchings: [{ statsToDisplay: {}, statsToExpand: { Matching: text } }] }] });
@@ -485,6 +488,14 @@ test('says so when a variant fails, and counts everybody like the saved result',
   release();
   await expectVariants(page, ['done', 'failed', 'failed', 'failed']);
   expect(errors).toEqual([]);
+});
+
+test('says so when MATWA is down for a variant that the browser cannot add', async ({ page, browser }) => {
+  await mockMatwa(page, { run: (algorithm) => (algorithm.startsWith('Stable') ? 'down' : true) });
+  await surveyToAllocate(page, browser, 'No replacement');
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  await expect(page.getByTestId('calc-progress').getByRole('heading')).toHaveText('Not everything could be calculated', { timeout: 30_000 });
+  await expectVariants(page, ['failed', 'done', 'done', 'done']);
 });
 
 test('calculates in the browser when MATWA is down', async ({ page, browser }) => {
