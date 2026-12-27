@@ -417,7 +417,8 @@ test('says so when a variant fails, and counts everybody like the saved result',
   const errors = watchConsole(page);
   await page.route('**/allocations', (route) => {
     const { algorithm = '' } = (route.request().postDataJSON() ?? {}) as { algorithm?: string };
-    return /^(Generous|Cost)/.test(algorithm) ? route.abort() : route.continue();
+    // As if an answer had arrived meanwhile.
+    return /^(Generous|Cost)/.test(algorithm) ? route.fulfill({ status: 409, json: { error: { code: 'STALE_INSTANCE', message: 'stale' } } }) : route.continue();
   });
   await surveyToAllocate(page, browser, 'Partly failed');
   // Stud Two only chose P1: once it is withdrawn, that answer is left out, and three people share two places.
@@ -431,6 +432,7 @@ test('says so when a variant fails, and counts everybody like the saved result',
   const panel = page.getByTestId('calc-progress');
   await expect(panel.getByRole('heading')).toHaveText('Not everything could be calculated');
   await expectVariants(page, ['failed', 'failed', 'done']);
+  await expect(page.getByRole('alert')).toHaveText('The answers have changed meanwhile. Please recalculate the allocation.');
   await expect(panel).toContainText('3 people, 1 options');
   const live = (await panel.getByRole('img').getAttribute('aria-label'))!;
   expect(live).toContain('Without a place: 1');

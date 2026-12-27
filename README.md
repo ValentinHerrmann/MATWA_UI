@@ -324,7 +324,8 @@ upgrade must be deleted by hand.
   inline. Every other file is a sandboxed download, and Markdown is fetched as text and sanitized.
 - **IP addresses:** stored only as an HMAC (used for quotas).
 - **No third party in the matching:** allocations are calculated in the browser, and the CSP (`connect-src 'self'`) blocks
-  requests from scripts to other servers.
+  fetch, XHR and WebSocket connections to other servers. It is no complete barrier: images may come from any `https:` host
+  (see Markdown above), and Cloudflare's Turnstile script and frame are allowed.
 
 ## Development
 

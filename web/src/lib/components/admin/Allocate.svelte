@@ -120,7 +120,6 @@
     progress.start();
     // "Recalculate" is also offered further down the page.
     void tick().then(() => panel?.scrollIntoView({ block: 'nearest' }));
-    let complete = false;
     const ok = await calc.run(
       async () => {
         progress.beginStep('prepare');
@@ -128,12 +127,12 @@
         progress.size = { people: instPeople, options: Object.keys(inst!.projectMap).length };
         progress.endStep('prepare');
         const errors = await calculateVariants();
-        if (errors.length === LOCAL_ALGORITHMS.length) throw errors[0];
-        complete = !errors.length;
+        // Also if only some variants failed: the results of the others are kept, but the teacher must know why.
+        if (errors.length) throw errors[0];
       },
       (e) => (e instanceof SolverLoadError ? t('alloc.solverLoadError') : null) ?? reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
     );
-    progress.finish(ok && complete);
+    progress.finish(ok);
   }
 
   // Advanced: the input data, to check it with MATWA by hand and paste the result.
