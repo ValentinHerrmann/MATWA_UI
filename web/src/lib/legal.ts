@@ -101,9 +101,9 @@ Die Lehrenden können Abgaben auch selbst eintragen (auch nur Namen von Personen
 
 Titel, Beschreibungen, Projekte, Namen, Kommentare, Prioritäten, Codes, Ergebnisse und Dateien werden **verschlüsselt gespeichert**. Die Schlüssel ergeben sich aus den geheimen Teilen der Links, den Zugangscodes und der Admin-PIN; der Server speichert sie nicht. Auch der Betreiber kann die Inhalte daher ohne diese Angaben nicht lesen.
 
-## 7. Zuteilung über MATWA
+## 7. Berechnung der Zuteilung
 
-Zur Berechnung der Zuteilung sendet der **Browser der Lehrenden** eine Instanz an den Dienst MATWA (matwa.optimalmatching.com bzw. matws.optimalmatching.com). Diese Instanz enthält **ausschließlich Nummern** (z. B. „Student 3 wählt Projekt 1, 4, 2“), keine Namen und keine Projekttitel. Rückschlüsse auf Personen sind dem Betreiber von MATWA damit nicht möglich. Beim Abruf wird dem Dienst technisch bedingt die IP-Adresse der Lehrenden übermittelt. Antwortet MATWA nicht, wird die Zuteilung direkt im Browser der Lehrenden berechnet.
+Die Zuteilung wird **direkt im Browser der Lehrenden** berechnet. Das Rechenprogramm wird von diesem Server geladen; für die Berechnung werden keine Daten an andere Dienste übertragen. Lehrende können die Eingabedaten auf Wunsch selbst kopieren und auf der Website von MATWA (matwa.optimalmatching.com) einfügen, um das Ergebnis zu vergleichen. Diese Eingabedaten enthalten **ausschließlich Nummern** (z. B. „Student 3 wählt Projekt 1, 4, 2“), keine Namen und keine Projekttitel.
 
 ## 8. Cookies und lokaler Speicher
 
@@ -160,9 +160,9 @@ Lecturers can also enter submissions themselves (including just the names of peo
 
 Titles, descriptions, projects, names, comments, rankings, codes, results and files are **stored encrypted**. The keys are derived from the secret parts of the links, the access codes and the admin PIN; the server does not store them. Without these, not even the operator can read the content.
 
-## 7. Allocation via MATWA
+## 7. Calculating the allocation
 
-To compute the allocation, the **lecturer's browser** sends an instance to the MATWA service (matwa.optimalmatching.com / matws.optimalmatching.com). This instance contains **numbers only** (e.g. “student 3 ranks projects 1, 4, 2”), no names and no project titles, so the MATWA operator cannot identify anyone. As with any web request, the lecturer's IP address is transmitted to the service. If MATWA does not respond, the allocation is calculated in the lecturer's browser itself.
+The allocation is calculated **directly in the lecturer's browser**. The calculation program is loaded from this server; no data is sent to other services for the calculation. Lecturers can choose to copy the input data themselves and paste it on the MATWA website (matwa.optimalmatching.com) to compare the result. This input data contains **numbers only** (e.g. “student 3 ranks projects 1, 4, 2”), no names and no project titles.
 
 ## 8. Cookies and local storage
 

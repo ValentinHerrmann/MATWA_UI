@@ -23,9 +23,10 @@ function alloc(over: Partial<AllocationDto>): AllocationDto {
 const t = (k: string) => k.replace('alloc.kind.', '');
 
 describe('allocation names', () => {
-  it('names MATWA results by what they optimise, and pasted or manual ones by their origin', () => {
+  it('names calculated results by what they optimise, and pasted or manual ones by their origin', () => {
     expect(allocationKind(alloc({}))).toBe('mostFirst');
-    expect(allocationKind(alloc({ algorithm: 'Stable (Student Optimal)' }))).toBe('lottery');
+    expect(allocationKind(alloc({ algorithm: 'Generous (HiGHS, browser)' }))).toBe('generous');
+    expect(allocationKind(alloc({ algorithm: 'Stable (Student Optimal)' }))).toBe('lottery'); // from older versions
     expect(allocationKind(alloc({ source: 'paste', algorithm: 'Greedy tweaked' }))).toBe('pasted');
     expect(allocationKind(alloc({ source: 'manual' }))).toBe('manual');
     expect(allocationKind(alloc({ algorithm: 'Popular' }))).toBe('other');

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   buildInstance,
-  extractMatching,
   fillRandomly,
   instanceHashMaterial,
   InstanceError,
@@ -158,12 +157,10 @@ describe('buildInstance', () => {
   });
 });
 
-describe('parseMatching / extractMatching', () => {
+describe('parseMatching', () => {
   const resp = JSON.parse(readFileSync(new URL('./fixtures/matws-greedy.json', import.meta.url), 'utf8'));
-  it('parses the real MATWS response', () => {
-    const { text, stats, algorithm } = extractMatching(resp);
-    expect(algorithm.toLowerCase()).toContain('greedy');
-    expect(stats['Size']).toBe('4');
+  it('parses a real MATWA result', () => {
+    const text: string = resp[0].matchings[0].statsToExpand.Matching;
     const sm = { 1: 101, 2: 102, 3: 103, 4: 104 };
     const pm = { 1: 11, 2: 12, 3: 13 };
     const parsed = parseMatching(text, sm, pm);
@@ -182,9 +179,6 @@ describe('parseMatching / extractMatching', () => {
     );
     expect(() => parseMatching('Student 3 matched with project 1', sm, pm)).toThrow(ParseError);
     expect(() => parseMatching('Student 1 matched with project 2', sm, pm)).toThrow(ParseError);
-  });
-  it('rejects failure responses', () => {
-    expect(() => extractMatching([{ status: 'failure', description: 'nope' }])).toThrow(ParseError);
   });
 });
 

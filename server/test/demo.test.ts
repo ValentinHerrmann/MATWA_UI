@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildInstance, DAY_MS, type AdminSurveyDto, type AllocationDto, type DemoInfoDto, type SubmissionDto } from '@matwa/shared';
 import { DEMO_STUDENTS, demoInstanceInput } from '../src/demo/content';
-import fixture from '../src/demo/matwa.json';
+import fixture from '../src/demo/results.json';
 import { readDemoRegistry, writeDemoRegistry } from '../src/demo/registry';
 import { ensureDemo } from '../src/demo/seed';
 import { Client, createTestContext, surveyBody, type TestCtx } from './helpers';
@@ -28,7 +28,7 @@ async function demoAdmin(lang = 'en'): Promise<{ admin: Client; info: DemoInfoDt
 }
 
 describe('demo survey', () => {
-  it('stored MATWA results belong to the demo content', () => {
+  it('stored results belong to the demo content', () => {
     expect(buildInstance(demoInstanceInput()).text).toBe(fixture.instanceText);
   });
 
@@ -58,13 +58,12 @@ describe('demo survey', () => {
     expect(allocs.some((a) => a.source === 'manual' && a.parentId !== null)).toBe(true);
     // Greedy, Generous and Cost-optimal each come out differently; no result is best in every respect.
     const profiles = new Set(allocs.filter((a) => a.source === 'matws').map((a) => JSON.stringify([a.stats.profile, a.stats.unranked])));
-    expect(profiles.size).toBeGreaterThanOrEqual(4);
+    expect(profiles.size).toBe(3);
     const mostFirst = Math.max(...allocs.map((a) => a.stats.profile[0] ?? 0));
     const fewestLast = Math.min(...allocs.map((a) => a.stats.profile.length));
     expect(allocs.some((a) => a.stats.profile[0] === mostFirst && a.stats.profile.length === fewestLast)).toBe(false);
-    // Whoever got none of their choices was placed at random, as on the Allocate page.
-    expect(allocs.map((a) => a.stats.unmatched)).toEqual(allocs.map(() => 0));
-    expect(allocs.some((a) => a.stats.unranked > 0)).toBe(true);
+    // Everyone gets one of their choices.
+    expect(allocs.map((a) => [a.stats.unmatched, a.stats.unranked])).toEqual(allocs.map(() => [0, 0]));
     // Realistic answers: at most half of the class gets its first choice, whichever allocation is chosen.
     for (const a of allocs) expect(a.stats.profile[0] ?? 0).toBeLessThanOrEqual(DEMO_STUDENTS.length / 2);
   });

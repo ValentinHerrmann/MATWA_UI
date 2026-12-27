@@ -1,10 +1,9 @@
 /**
- * Fallback for when the MATWA service does not answer: solves the same instance in this browser with HiGHS
- * (https://highs.dev, WebAssembly). Only the model is ours; it speaks MATWA's instance and "Matching" formats, so
- * parsing, saving and the server's checks are the same for both. The app runs this in a worker, see solverClient.ts.
+ * Calculates the allocations in this browser with HiGHS (https://highs.dev, WebAssembly). Only the model is ours. It
+ * speaks MATWA's instance and "Matching" formats, so results pasted from the MATWA website are parsed, saved and
+ * checked in the same way. The app runs this in a worker, see solverClient.ts.
  *
- * MATWA's lottery-based "Stable" variants are not covered. Where several allocations are equally good, HiGHS may
- * pick a different one than MATWA; the number of people per choice is the same.
+ * Several allocations can be equally good for a goal; which of them HiGHS picks depends on the drawn order of the people.
  */
 import type { Highs } from 'highs';
 
@@ -30,59 +29,71 @@ interface Pair {
   rank: number;
 }
 
-/** Reads the instance text written by `buildInstance` (one lecturer whose capacity never binds). */
-export function parseInstance(text: string): { pairs: Pair[]; capacity: Map<number, number>; maxRank: number } {
+/** Reads the instance text written by `buildInstance` (one lecturer whose capacity never binds). `capacities` is in project order. */
+export function parseInstance(text: string): { students: number; pairs: Pair[]; capacities: number[]; maxRank: number } {
   const lines = text.trim().split('\n');
   const [students, projects] = lines[0]!.split(' ').map(Number) as [number, number];
   const pairs = lines.slice(1, 1 + students).flatMap((line) => {
     const [id, prefs] = line.split(':') as [string, string];
     return prefs.trim().split(' ').map((p, i) => ({ student: Number(id), project: Number(p), rank: i + 1 }));
   });
-  const capacity = new Map(
-    lines.slice(2 + students, 2 + students + projects).map((line) => {
-      const [id, cap] = line.split(':').map(Number) as [number, number];
-      return [id, cap];
-    }),
-  );
-  return { pairs, capacity, maxRank: pairs.reduce((max, p) => Math.max(max, p.rank), 0) };
+  const capacities = lines.slice(2 + students, 2 + students + projects).map((line) => Number(line.split(':')[1]));
+  return { students, pairs, capacities, maxRank: pairs.reduce((max, p) => Math.max(max, p.rank), 0) };
 }
 
-const variable = (p: Pair) => `x_${p.student}_${p.project}`;
-/** One term per line: the LP format limits the line length. */
-const sum = (pairs: Pair[], weight: (p: Pair) => number = () => 1) => pairs.map((p) => `+ ${weight(p)} ${variable(p)}`).join('\n ');
+/** What to minimise, most important first, as the cost of giving somebody their nth choice. */
+function costsFor(goal: LocalGoal, maxRank: number): ((rank: number) => number)[] {
+  const placeEveryone = () => -1;
+  if (goal === 'cost') return [placeEveryone, (rank) => rank];
+  const ranks = Array.from({ length: maxRank }, (_, i) => i + 1);
+  if (goal === 'generous') ranks.reverse();
+  // The last rank follows from the others, as the number of people with a place is fixed by then.
+  return [placeEveryone, ...ranks.slice(0, -1).map((only) => (rank: number) => (rank !== only ? 0 : goal === 'greedy' ? -1 : 1))];
+}
 
 /** Returns the best allocation for `goal` in MATWA's "Matching" format. */
 export function solveInstance(highs: Highs, text: string, goal: LocalGoal): string {
-  const { pairs, capacity, maxRank } = parseInstance(text);
-  const constraints: string[] = [];
-  for (const s of new Set(pairs.map((p) => p.student))) constraints.push(`${sum(pairs.filter((p) => p.student === s))} <= 1`);
-  for (const [id, cap] of capacity) {
-    const wanted = pairs.filter((p) => p.project === id);
-    if (wanted.length) constraints.push(`${sum(wanted)} <= ${cap}`);
-  }
-
-  let chosen: Pair[] = [];
-  const optimize = (sense: 'Maximize' | 'Minimize', objective: string) => {
-    const model = `${sense}\n ${objective}\nSubject To\n${constraints.map((c) => ` ${c}`).join('\n')}\nBinary\n ${pairs.map(variable).join('\n ')}\nEnd\n`;
-    const result = highs.solve(model, { output_flag: false, mip_rel_gap: 0 });
-    if (result.Status !== 'Optimal') throw new Error(`HiGHS: ${result.Status}`);
-    chosen = pairs.filter((p) => (result.Columns[variable(p)] as { Primal: number }).Primal > 0.5);
+  const { students, pairs, capacities, maxRank } = parseInstance(text);
+  // One column per person and choice (1 = gets it), one row per person (at most one place) and per project (its places).
+  const limits = [...Array<number>(students).fill(1), ...capacities];
+  const data = {
+    numCols: pairs.length,
+    numRows: limits.length,
+    colCost: pairs.map(() => 0),
+    colLower: pairs.map(() => 0),
+    colUpper: pairs.map(() => highs.infinity),
+    rowLower: limits.map(() => -highs.infinity),
+    rowUpper: limits,
+    matrix: {
+      format: 'csc' as const,
+      numCols: pairs.length,
+      numRows: limits.length,
+      starts: Array.from({ length: pairs.length + 1 }, (_, i) => 2 * i),
+      indices: pairs.flatMap((p) => [p.student - 1, students + p.project - 1]),
+      values: pairs.flatMap(() => [1, 1]),
+    },
   };
-
-  // Every goal places as many people as possible first. Each stage then fixes what the previous one reached.
-  optimize('Maximize', sum(pairs));
-  constraints.push(`${sum(pairs)} = ${chosen.length}`);
-  if (goal === 'cost') {
-    optimize('Minimize', sum(pairs, (p) => p.rank));
-  } else {
-    const ranks = Array.from({ length: maxRank }, (_, i) => i + 1);
-    if (goal === 'generous') ranks.reverse();
-    // The last rank follows from the others, as the total is fixed.
-    for (const rank of ranks.slice(0, -1)) {
-      const atRank = pairs.filter((p) => p.rank === rank);
-      optimize(goal === 'greedy' ? 'Maximize' : 'Minimize', sum(atRank));
-      constraints.push(`${sum(atRank)} = ${chosen.filter((p) => p.rank === rank).length}`);
+  return highs.withModel(data, (model) => {
+    // Each goal continues from the solution of the previous one. That solution stays feasible, which suits the primal
+    // simplex method (4): with 2000 people this is more than ten times as fast as starting over for every goal.
+    model.options.set({ output_flag: false, simplex_strategy: 4 });
+    let chosen: Pair[] = [];
+    for (const cost of costsFor(goal, maxRank)) {
+      model.changeColsCost({ kind: 'range', from: 0, to: pairs.length - 1 }, pairs.map((p) => cost(p.rank)));
+      model.run();
+      if (model.getModelStatus() !== highs.constants.modelStatus.optimal) throw new Error(`HiGHS: model status ${model.getModelStatus()}`);
+      const { colValue, colDual, rowDual } = model.getSolution();
+      // An assignment problem has whole-number solutions and, with whole-number costs, whole-number duals: no rounding.
+      chosen = pairs.filter((_, i) => colValue[i]! > 0.5);
+      // A dual says what this goal would lose if the choice were used or the row were not filled up. Ruling exactly
+      // that out keeps what was reached and leaves every equally good allocation to the goals that follow.
+      const unused = pairs.flatMap((_, i) => (Math.abs(colDual[i]!) > 0.5 ? [i] : []));
+      const full = limits.flatMap((_, i) => (Math.abs(rowDual[i]!) > 0.5 ? [i] : []));
+      const zeros = unused.map(() => 0);
+      if (unused.length) model.changeColsBounds({ kind: 'set', indices: unused }, zeros, zeros);
+      const filled = full.map((i) => limits[i]!);
+      if (full.length) model.changeRowsBounds({ kind: 'set', indices: full }, filled, filled);
     }
-  }
-  return chosen.map((p) => `Student ${p.student} matched with project ${p.project}`).join('\n');
+    return chosen.map((p) => `Student ${p.student} matched with project ${p.project}`).join('\n');
+  });
 }

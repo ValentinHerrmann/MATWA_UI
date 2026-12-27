@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { MATWS_DEFAULT_URL } from '@matwa/shared';
 
 declare const __APP_VERSION__: string | undefined;
 export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : 'dev';
@@ -42,7 +41,6 @@ const envSchema = z.object({
   DAILY_BACKUP: bool(true),
   DAILY_BACKUP_KEEP: int(7, 1),
   PLAINTEXT_BACKUP_GRACE_DAYS: int(7, 0),
-  MATWS_URL: z.string().default(MATWS_DEFAULT_URL),
   DEMO_SURVEY: bool(true),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 });
@@ -95,7 +93,6 @@ function toConfig(e: z.infer<typeof envSchema>) {
     dailyBackup: e.DAILY_BACKUP,
     dailyBackupKeep: e.DAILY_BACKUP_KEEP,
     plaintextBackupGraceDays: e.PLAINTEXT_BACKUP_GRACE_DAYS,
-    matwsUrl: e.MATWS_URL,
     demoSurvey: e.DEMO_SURVEY,
     logLevel: e.LOG_LEVEL,
   };

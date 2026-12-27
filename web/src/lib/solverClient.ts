@@ -16,7 +16,7 @@ export interface Solver {
   stop(): void;
 }
 
-/** Starts the fallback solver (localSolver.ts) in a worker. Its files, about 4 MB, are only loaded here. */
+/** Starts the solver (localSolver.ts) in a worker. Its files, about 4 MB, are only loaded here. */
 export async function startSolver(): Promise<Solver> {
   const worker = new Worker(new URL('./localSolver.worker.ts', import.meta.url), { type: 'module' });
   const next = (request?: SolverRequest) =>

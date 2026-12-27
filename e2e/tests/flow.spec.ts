@@ -58,7 +58,7 @@ async function createSurvey(
   attach?: { option: number; name: string; text: string },
 ): Promise<Created> {
   // The server allows five new surveys per hour and IP, fewer than a full run creates. Only this request gets its own
-  // address: a page-wide extra header would break the cross-origin calls to MATWA.
+  // address.
   await page.route('**/api/surveys', (route) => route.continue({ headers: { ...route.request().headers(), 'x-client-ip': randomUUID() } }));
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill(title);
@@ -142,7 +142,7 @@ function firstFreeChoice(instanceText: string): string {
 
 /** Builds the MATWA input in the advanced tools and pastes a greedy allocation (first free choice, one place each). */
 async function pasteGreedy(admin: Page, name: string, students: number) {
-  const advanced = admin.getByText('Advanced: MATWA tools');
+  const advanced = admin.getByText('Advanced: compare with MATWA');
   if (!(await admin.getByRole('button', { name: /Build instance|Rebuild/ }).isVisible())) await advanced.click();
   await admin.getByRole('button', { name: /Build instance|Rebuild/ }).click();
   const show = admin.getByRole('button', { name: 'Show instance' });
@@ -376,33 +376,6 @@ async function surveyToAllocate(page: Page, browser: Browser, title: string) {
   await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Allocate/ }).click();
 }
 
-const MATWS = 'https://matws.optimalmatching.com/**';
-
-const MATWA_ALGORITHMS = ['Stable (Student Optimal)', 'Generous (1-sided preferences)', 'Cost-Optimal (1-sided preferences)', 'Greedy (1-sided preferences)'];
-
-type MockAnswer = boolean | 'failure' | 'down';
-
-/** Answers like MATWA. `check` delays the first answer; `run` may delay an algorithm return false to drop the connection, 'failure' to report an error or 'down' for HTTP 502. */
-async function mockMatwa(page: Page, { check, run }: { check?: () => Promise<void>; run?: (algorithm: string) => MockAnswer | Promise<MockAnswer> }) {
-  const headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type' };
-  await page.route(MATWS, async (route) => {
-    const request = route.request();
-    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    if (request.url().endsWith('/check-file')) {
-      await check?.();
-      const availableAlgs = Object.fromEntries(MATWA_ALGORITHMS.map((a) => [a, '']));
-      return route.fulfill({ headers, json: { status: 'success', statusText: null, availableAlgs } });
-    }
-    const body = request.postDataJSON() as { algorithms: string; fileContents: string[] };
-    const answer = run ? await run(body.algorithms) : true;
-    if (!answer) return route.abort();
-    if (answer === 'down') return route.fulfill({ status: 502, headers, body: '' });
-    if (answer === 'failure') return route.fulfill({ headers, json: [{ status: 'failure', description: 'Algorithm failed' }] });
-    const text = firstFreeChoice(decodeURI(body.fileContents[0]!));
-    return route.fulfill({ headers, json: [{ status: 'success', matchings: [{ statsToDisplay: {}, statsToExpand: { Matching: text } }] }] });
-  });
-}
-
 /** The steps shown in the (unfolded) progress panel with their status, in order. */
 const expectSteps = (page: Page, steps: Record<string, string>) =>
   expect
@@ -411,51 +384,43 @@ const expectSteps = (page: Page, steps: Record<string, string>) =>
 const expectVariants = (page: Page, statuses: string[]) =>
   expect.poll(() => page.getByTestId('calc-variant').evaluateAll((els) => els.map((e) => e.getAttribute('data-status')))).toEqual(statuses);
 
-test('shows the progress live while MATWA calculates', async ({ page, browser }) => {
+test('shows the progress live while calculating', async ({ page, browser }) => {
   const errors = watchConsole(page);
-  let answerCheck = () => {};
-  let answerGenerous = () => {};
-  const checked = new Promise<void>((r) => (answerCheck = r));
-  const generous = new Promise<void>((r) => (answerGenerous = r));
-  await mockMatwa(page, {
-    check: () => checked,
-    run: async (algorithm) => {
-      if (algorithm.startsWith('Generous')) await generous;
-      return true;
-    },
+  // The second result is saved only when the test says so.
+  let save = () => {};
+  const held = new Promise<void>((resolve) => (save = resolve));
+  let results = 0;
+  await page.route('**/allocations', async (route) => {
+    if (route.request().method() === 'POST' && ++results === 2) await held;
+    await route.continue();
   });
   await surveyToAllocate(page, browser, 'Live progress');
   await page.getByRole('button', { name: 'Calculate allocation' }).click();
 
-  // Waiting for MATWA is visible and counts down.
-  const panel = page.getByTestId('calc-progress');
-  await expectSteps(page, { prepare: 'done', contact: 'running' });
-  const left = async () => Number(/in (\d+) s at the latest/.exec(await panel.innerText())?.[1]);
-  const before = await left();
-  expect(before).toBeLessThanOrEqual(15);
-  await expect.poll(left).toBeLessThan(before);
-  await shot(page, 'admin-allocate-contact');
-  answerCheck();
-
   // The first result is shown while the next variant is still being calculated.
-  await expectVariants(page, ['done', 'running', 'waiting', 'waiting']);
+  const panel = page.getByTestId('calc-progress');
+  await expectSteps(page, { prepare: 'done', solver: 'done', browser: 'running' });
+  await expectVariants(page, ['done', 'running', 'waiting']);
   await expect(panel.getByRole('img', { name: /Choice 1/ })).toHaveCount(1);
-  await expect(panel).toContainText('1 of 4 done');
+  await expect(panel).toContainText('1 of 3 done');
   await shot(page, 'admin-allocate-progress');
   await page.setViewportSize({ width: 360, height: 740 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.evaluate(() => document.documentElement.classList.add('dark'));
   await shot(page, 'admin-allocate-progress-phone');
-  answerGenerous();
-  await expect(panel.getByRole('heading')).toHaveText(/variants calculated: 4$/);
+  save();
+  await expect(panel.getByRole('heading')).toHaveText(/variants calculated: 3$/);
   expect(errors).toEqual([]);
 });
 
 test('says so when a variant fails, and counts everybody like the saved result', async ({ page, browser }) => {
   const errors = watchConsole(page);
-  await mockMatwa(page, { run: (algorithm) => (algorithm.startsWith('Stable') ? true : 'failure') });
+  await page.route('**/allocations', (route) => {
+    const { algorithm = '' } = (route.request().postDataJSON() ?? {}) as { algorithm?: string };
+    return /^(Generous|Cost)/.test(algorithm) ? route.abort() : route.continue();
+  });
   await surveyToAllocate(page, browser, 'Partly failed');
-  // Stud Two only chose P1: once it is withdrawn, MATWA does not get that answer, and three people share two places.
+  // Stud Two only chose P1: once it is withdrawn, that answer is left out, and three people share two places.
   const sections = page.getByRole('navigation', { name: 'Sections' });
   await sections.getByRole('link', { name: /Options/ }).click();
   await page.getByRole('row', { name: /P1/ }).getByRole('button', { name: 'Withdraw' }).click();
@@ -465,16 +430,16 @@ test('says so when a variant fails, and counts everybody like the saved result',
 
   const panel = page.getByTestId('calc-progress');
   await expect(panel.getByRole('heading')).toHaveText('Not everything could be calculated');
-  await expectVariants(page, ['done', 'failed', 'failed', 'failed']);
+  await expectVariants(page, ['failed', 'failed', 'done']);
   await expect(panel).toContainText('3 people, 1 options');
   const live = (await panel.getByRole('img').getAttribute('aria-label'))!;
   expect(live).toContain('Without a place: 1');
   await expect(page.getByRole('img', { name: live, exact: true })).toHaveCount(2); // in the panel and in the results
 
   // The advanced tools cannot interfere while the next calculation is still collecting answers.
-  await page.getByText('Advanced: MATWA tools').click();
-  const runSelected = page.getByRole('button', { name: 'Run selected' });
-  await expect(runSelected).toBeEnabled();
+  await page.getByText('Advanced: compare with MATWA').click();
+  const rebuild = page.getByRole('button', { name: 'Rebuild' });
+  await expect(rebuild).toBeEnabled();
   let release = () => {};
   const held = new Promise<void>((resolve) => (release = resolve));
   await page.route('**/instance', async (route) => {
@@ -483,25 +448,19 @@ test('says so when a variant fails, and counts everybody like the saved result',
   });
   await page.getByRole('button', { name: 'Recalculate' }).first().click();
   await expectSteps(page, { prepare: 'running' });
-  await expect(runSelected).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Rebuild' })).toBeDisabled();
+  await expect(rebuild).toBeDisabled();
   release();
-  await expectVariants(page, ['done', 'failed', 'failed', 'failed']);
+  await expectVariants(page, ['failed', 'failed', 'done']);
   expect(errors).toEqual([]);
 });
 
-test('says so when MATWA is down for a variant that the browser cannot add', async ({ page, browser }) => {
-  await mockMatwa(page, { run: (algorithm) => (algorithm.startsWith('Stable') ? 'down' : true) });
-  await surveyToAllocate(page, browser, 'No replacement');
-  await page.getByRole('button', { name: 'Calculate allocation' }).click();
-  await expect(page.getByTestId('calc-progress').getByRole('heading')).toHaveText('Not everything could be calculated', { timeout: 30_000 });
-  await expectVariants(page, ['failed', 'done', 'done', 'done']);
-});
-
-test('calculates in the browser when MATWA is down', async ({ page, browser }) => {
+test('calculates in the browser without any other service', async ({ page, browser, baseURL }) => {
   const errors = watchConsole(page);
-  await page.route(MATWS, (route) => route.abort());
-  await surveyToAllocate(page, browser, 'MATWA down');
+  const elsewhere: string[] = [];
+  page.on('request', (r) => {
+    if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).origin !== baseURL) elsewhere.push(r.url());
+  });
+  await surveyToAllocate(page, browser, 'In the browser');
 
   // The solver's files are gone, as in a tab that is older than the last deployment.
   const solverFiles = '**/localSolver.worker*';
@@ -509,23 +468,24 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
   await page.getByRole('button', { name: 'Calculate allocation' }).click();
   await expect(page.getByRole('alert')).toContainText('Please reload the page', { timeout: 30_000 });
   // The panel stays open and shows which step failed.
-  await expectSteps(page, { prepare: 'done', contact: 'failed', solver: 'failed' });
+  await expectSteps(page, { prepare: 'done', solver: 'failed' });
   await shot(page, 'admin-allocate-failed');
   await page.unroute(solverFiles);
   errors.length = 0; // the browser reports the wrong file type
 
   await page.reload();
   await page.getByRole('button', { name: 'Calculate allocation' }).click();
-  await expect(page.getByText('MATWA is not responding right now')).toBeVisible({ timeout: 30_000 });
   // Folded after a success; the steps can be looked up.
   const panel = page.getByTestId('calc-progress');
-  await expect(panel.getByRole('heading')).toHaveText(/^Finished in \d+ s · variants calculated: 3$/);
+  await expect(panel.getByRole('heading')).toHaveText(/^Finished in (\d+ s|under 1 s) · variants calculated: 3$/, { timeout: 30_000 });
   await expect(panel.getByRole('listitem')).toHaveCount(0);
   await panel.getByRole('button', { name: 'Show steps' }).click();
-  await expectSteps(page, { prepare: 'done', contact: 'failed', solver: 'done', browser: 'done' });
+  await expectSteps(page, { prepare: 'done', solver: 'done', browser: 'done' });
   await expect(panel).toContainText('3 people, 2 options');
   await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click();
   await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toHaveCount(3);
+  await expect(page.getByText('New', { exact: true })).toHaveCount(3);
+  expect(elsewhere).toEqual([]);
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
   await shot(page, 'admin-allocate-browser');
   // Publishing works in a browser that suppresses confirm(), and can be retried when it failed after closing the survey.
@@ -550,7 +510,6 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
     window.confirm = () => false;
     window.prompt = () => null;
   });
-  await page.route(MATWS, (route) => route.abort());
   await surveyToAllocate(page, browser, 'Pop-ups');
   const dialog = page.getByRole('dialog');
   const nav = page.getByRole('navigation', { name: 'Sections' });
@@ -646,38 +605,5 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await dialog.getByRole('button', { name: 'New survey link' }).click();
   await expect(dialog).toBeHidden();
   expect(await link()).not.toBe(before);
-  expect(errors).toEqual([]);
-});
-
-test('adds the missing variants in the browser when MATWA fails halfway', async ({ page, browser }) => {
-  const errors = watchConsole(page);
-  await mockMatwa(page, { run: (algorithm) => algorithm.startsWith('Stable') });
-  await surveyToAllocate(page, browser, 'MATWA halfway');
-  await page.getByRole('button', { name: 'Calculate allocation' }).click();
-  await expect(page.getByText('MATWA stopped responding during the calculation')).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click();
-  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'MATWA: Stable (Student Optimal)' })).toHaveCount(1);
-  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toHaveCount(3);
-  await expect(page.getByText('New', { exact: true })).toHaveCount(4);
-  await page.getByRole('button', { name: 'Show steps' }).click();
-  await expectSteps(page, { prepare: 'done', contact: 'done', matwa: 'failed', solver: 'done', browser: 'done' });
-  await expectVariants(page, ['done', 'failed', 'skipped', 'skipped', 'done', 'done', 'done']);
-  // The advanced tools show an error for every algorithm that did not run, also for the skipped ones.
-  await page.getByText('Advanced: MATWA tools').click();
-  await expect(page.getByText('✕ MATWA is not reachable')).toHaveCount(3);
-  expect(errors).toEqual([]);
-});
-
-test('live MATWS run from the browser (set E2E_MATWS=1)', async ({ page, browser }) => {
-  test.skip(!process.env.E2E_MATWS, 'needs network access to matws.optimalmatching.com');
-  const errors = watchConsole(page);
-  await surveyToAllocate(page, browser, 'Live MATWS');
-  await page.getByRole('button', { name: 'Calculate allocation' }).click();
-  await expect(page.getByRole('button', { name: 'Recalculate' })).toBeEnabled({ timeout: 240_000 });
-  await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
-  // Really from MATWA, not from the browser fallback.
-  await expect(page.getByTestId('alloc-origin').first()).toContainText('MATWA:');
-  await expect(page.getByText(/MATWA (is not|stopped) responding/)).toHaveCount(0);
-  await shot(page, 'admin-matching-live');
   expect(errors).toEqual([]);
 });

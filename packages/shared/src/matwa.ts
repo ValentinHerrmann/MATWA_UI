@@ -1,7 +1,9 @@
 /**
- * MATWA / MATWS helpers for the Student-Project Allocation (SPA) problem class.
+ * Instances and results in the text format of MATWA (https://matwa.optimalmatching.com), problem class Student-Project
+ * Allocation (SPA). The browser solves them itself (web/src/lib/localSolver.ts); teachers can also copy an instance to
+ * the MATWA website and paste its result.
  *
- * Instance format (verified against https://matws.optimalmatching.com):
+ * Instance format:
  *   header:         "<nStudents> <nProjects> <nLecturers>"
  *   student lines:  "<i>: <p1> <p2> ..."            (ranked projects, unlisted = unacceptable)
  *   lecturer lines: "<l>: <capacity>: <students>"   (ties in round brackets)
@@ -9,8 +11,8 @@
  *
  * This app always uses exactly one lecturer whose capacity equals the sum of all project capacities.
  * The lecturer's preference list is the STRICT order 1..n of the (seeded-randomly permuted) student
- * numbers, i.e. a lottery tie-break. A bracketed tie "(1 2 … n)" would be the literal model, but MATWS'
- * Stable algorithms crash on it (NumberFormatException, verified live); the 1-sided algorithms ignore
+ * numbers, i.e. a lottery tie-break. A bracketed tie "(1 2 … n)" would be the literal model, but MATWA's
+ * Stable algorithms crash on it (NumberFormatException); the 1-sided algorithms and our own solver ignore
  * lecturer preferences entirely, so the strict lottery order changes nothing for them.
  *
  * The format has no empty rank. A gap in a ranking (a choice the teacher removed) is therefore written as a
@@ -19,9 +21,6 @@
  * algorithm puts a real student into a placeholder anyway, the student counts as unmatched: giving the place back to
  * the blocker keeps the number of matched students and is at least as good for every goal, so nothing better was missed.
  */
-
-export const MATWS_DEFAULT_URL = 'https://matws.optimalmatching.com/';
-export const MATWS_PROBLEM_CLASS = 'SPA';
 
 /** Project ids, best first. null is a rank without a project: the choices after it keep their rank. */
 export type Ranking = (number | null)[];
@@ -309,7 +308,7 @@ export function fillRandomly(input: FillRandomlyInput): { submissionId: number; 
 
 export class ParseError extends Error {
   constructor(
-    public readonly code: 'duplicate_student' | 'unknown_student' | 'unknown_project' | 'no_matching' | 'bad_response',
+    public readonly code: 'duplicate_student' | 'unknown_student' | 'unknown_project',
     message: string,
   ) {
     super(message);
@@ -369,34 +368,6 @@ export function parseMatching(
   return { assigned, unmatched, matchedLines, ignoredLines };
 }
 
-/** Shape of one MATWS /run-algorithms response element (only what we rely on). */
-export interface MatwsRunResult {
-  status: string;
-  algorithm?: string;
-  description?: string | null;
-  numberOfMatchings?: number;
-  matchings?: {
-    matchingNumber?: number;
-    statsToDisplay?: Record<string, string>;
-    statsToExpand?: Record<string, string>;
-  }[];
-}
-
-/** Extract the matching text and display stats of the first matching in a MATWS response. */
-export function extractMatching(response: unknown): { text: string; stats: Record<string, string>; algorithm: string } {
-  const arr = Array.isArray(response) ? response : [response];
-  const first = arr[0] as MatwsRunResult | undefined;
-  if (!first || typeof first !== 'object') throw new ParseError('bad_response', 'Empty response');
-  if (first.status === 'failure') throw new ParseError('bad_response', first.description ?? 'Algorithm failed');
-  const m = first.matchings?.[0];
-  if (!m) throw new ParseError('no_matching', 'No matching returned');
-  const text = m.statsToExpand?.['Matching'];
-  if (typeof text !== 'string') throw new ParseError('no_matching', 'Matching text missing');
-  const stats: Record<string, string> = {};
-  for (const [k, v] of Object.entries(m.statsToDisplay ?? {})) if (typeof v === 'string') stats[k] = v;
-  return { text, stats, algorithm: first.algorithm ?? '' };
-}
-
 // ---------------------------------------------------------------------------------------------
 // Statistics
 // ---------------------------------------------------------------------------------------------
@@ -440,9 +411,4 @@ export function rankProfile(
     ranked++;
   }
   return { profile, matched, unmatched, unranked, averageRank: ranked ? sum / ranked : null };
-}
-
-/** encodeURI exactly as MATWA's frontend does before sending fileContents. */
-export function encodeInstance(text: string): string {
-  return encodeURI(text);
 }

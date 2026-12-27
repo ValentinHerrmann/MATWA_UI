@@ -10,9 +10,8 @@ mkdirSync(SHOTS, { recursive: true });
 test('random option: chosen by a student, added for missing students, drawn after the allocation', async ({ page, browser }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
-  // Its own address for the limit of new surveys per hour, and no MATWA: the browser calculates.
+  // Its own address for the limit of new surveys per hour.
   await page.route('**/api/surveys', (route) => route.continue({ headers: { ...route.request().headers(), 'x-client-ip': randomUUID() } }));
-  await page.route('https://matws.optimalmatching.com/**', (route) => route.abort());
 
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill('Class 9b');

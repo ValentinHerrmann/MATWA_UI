@@ -69,6 +69,9 @@ importers:
       esbuild:
         specifier: 0.25.12
         version: 0.25.12
+      highs:
+        specifier: 1.16.1
+        version: 1.16.1
       tsx:
         specifier: 4.23.15
         version: 4.23.15
