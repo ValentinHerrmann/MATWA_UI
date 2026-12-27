@@ -100,6 +100,8 @@ export interface AnswerRow {
   comment: string | null;
   /** null: the cell was empty although a later choice is filled in, so the later one keeps its rank. */
   ranking: Ranking;
+  /** A random entry: the only choice is the marker for a random option (see RANDOM_RE). */
+  random: boolean;
   issues: Issue[];
   /** error: not imported; skip: an existing name kept as it is; ok/warn: imported. */
   status: 'ok' | 'warn' | 'skip' | 'error';
@@ -107,6 +109,9 @@ export interface AnswerRow {
 
 /** Unknown cell value (normalised) → project id, or null to ignore that value. */
 export type Resolutions = Record<string, number | null>;
+
+/** What the exports write for a random entry (German and English), and close variants. */
+const RANDOM_RE = /^(zufall|zufallsplatz|zuf(ä|ae)llig|random|random (option|place))$/;
 
 export const cellKey = (v: string) => normalizeName(v);
 
@@ -151,7 +156,9 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     else if (!isValidName(name)) issues.push({ code: 'badName' });
     if (comment && comment.length > MAX_COMMENT) issues.push({ code: 'commentTooLong', max: MAX_COMMENT });
     const found: Ranking = [];
-    for (const col of map.choices) {
+    const cells = map.choices.map((col) => (r[col] ?? '').trim()).filter(Boolean);
+    const random = cells.length === 1 && RANDOM_RE.test(cellKey(cells[0]!)) && !opts.projects.some((p) => cellKey(p.title) === cellKey(cells[0]!));
+    for (const col of random ? [] : map.choices) {
       const cell = (r[col] ?? '').trim();
       if (!cell) {
         found.push(null);
@@ -173,7 +180,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     }
     const ranking = trimRanking(found);
     const chosen = countChoices(ranking);
-    if (!chosen && !issues.some((i) => i.code === 'unknownProject')) issues.push({ code: 'noChoices' });
+    if (!chosen && !random && !issues.some((i) => i.code === 'unknownProject')) issues.push({ code: 'noChoices' });
     else if (chosen && chosen < minRank) issues.push({ code: 'tooFew', min: minRank });
     if (chosen > opts.maxRank) issues.push({ code: 'tooMany', max: opts.maxRank });
     const norm = normalizeName(name);
@@ -196,7 +203,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
         : issues.length
           ? 'warn'
           : 'ok';
-    return { line, name, comment, ranking, issues, status };
+    return { line, name, comment, ranking, random, issues, status };
   });
 }
 

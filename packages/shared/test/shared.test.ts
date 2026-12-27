@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import {
   buildInstance,
   extractMatching,
+  fillRandomly,
   instanceHashMaterial,
   InstanceError,
   normalizeName,
@@ -208,6 +209,76 @@ describe('rankProfile', () => {
   });
 });
 
+describe('random entries', () => {
+  const projects = [
+    { projectId: 10, capacity: 2 },
+    { projectId: 20, capacity: 1 },
+    { projectId: 30, capacity: 3 },
+  ];
+  const students = [
+    { submissionId: 1, ranking: [10, 20] },
+    { submissionId: 2, ranking: [20] },
+  ];
+  const load = (a: { projectId: number | null }[], pid: number | null) => a.filter((x) => x.projectId === pid).length;
+
+  it('are left out of the instance and only then change the hash material', () => {
+    const plain = buildInstance({ students, projects, seed: 's' });
+    // Frozen format: allocations stored before random entries existed must keep their hash.
+    expect(instanceHashMaterial(plain)).toMatch(/^data-v1\ns\nS:\d>[\d.]+,\d>[\d.]+\nP:10\*2,20\*1,30\*3$/);
+    const withRandom = buildInstance({ students: [{ submissionId: 9, ranking: [] }, ...students, { submissionId: 4, ranking: [] }, { submissionId: 5, ranking: [99] }], projects, seed: 's' });
+    expect(withRandom.text).toBe(plain.text);
+    expect(withRandom.excluded).toEqual([
+      { submissionId: 4, reason: 'random' },
+      { submissionId: 5, reason: 'no_valid_preferences' },
+      { submissionId: 9, reason: 'random' },
+    ]);
+    expect(withRandom.warnings).toEqual([{ code: 'excluded_students', count: 1 }]);
+    expect(instanceHashMaterial(withRandom)).toBe(`${instanceHashMaterial(plain)}\nR:4,9`);
+  });
+  it('fills the free places without touching the matching or exceeding a capacity', () => {
+    const assignments = [
+      { submissionId: 1, projectId: 10 },
+      { submissionId: 2, projectId: null },
+    ];
+    const out = fillRandomly({ assignments, randomIds: [3, 4, 5, 6], projects, seed: 's' });
+    expect(out.map((a) => a.submissionId)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(out[0]).toEqual({ submissionId: 1, projectId: 10 });
+    expect([10, 20, 30, null].map((p) => load(out, p))).toEqual([2, 1, 3, 0]);
+    expect(fillRandomly({ assignments, randomIds: [6, 5, 4, 3], projects, seed: 's' }).slice().sort((a, b) => a.submissionId - b.submissionId)).toEqual(out);
+  });
+  it('serves people who ranked options first when places are short', () => {
+    for (let i = 0; i < 50; i++) {
+      const out = fillRandomly({
+        assignments: [
+          { submissionId: 8, projectId: null },
+          { submissionId: 9, projectId: null },
+        ],
+        randomIds: [1, 2, 3],
+        projects: [{ projectId: 10, capacity: 3 }],
+        seed: `seed-${i}`,
+      });
+      expect(out.slice(0, 2).every((a) => a.projectId === 10)).toBe(true);
+      expect(load(out, null)).toBe(2);
+    }
+  });
+  it('gives every free place and every person the same chance', () => {
+    const places = new Map<number, number>();
+    const lucky = new Map<number, number>();
+    for (let i = 0; i < 3000; i++) {
+      const [a, b] = fillRandomly({ assignments: [], randomIds: [1, 2], projects: [{ projectId: 10, capacity: 1 }], seed: `p${i}` });
+      const winner = a!.projectId !== null ? 1 : 2;
+      expect(a!.projectId === null).toBe(b!.projectId !== null);
+      lucky.set(winner, (lucky.get(winner) ?? 0) + 1);
+      const [x] = fillRandomly({ assignments: [], randomIds: [1], projects, seed: `p${i}` });
+      places.set(x!.projectId!, (places.get(x!.projectId!) ?? 0) + 1);
+    }
+    expect(lucky.get(1)! / 3000).toBeCloseTo(1 / 2, 1);
+    expect(places.get(10)! / 3000).toBeCloseTo(2 / 6, 1);
+    expect(places.get(20)! / 3000).toBeCloseTo(1 / 6, 1);
+    expect(places.get(30)! / 3000).toBeCloseTo(3 / 6, 1);
+  });
+});
+
 describe('time helpers', () => {
   it('round-trips across DST', () => {
     for (const local of ['2026-03-29T01:30', '2026-07-01T12:00', '2026-12-24T23:59']) {
@@ -247,7 +318,8 @@ describe('schemas', () => {
     expect(studentSubmissionSchema.safeParse({ name: 'a', ranking: [null, 1] }).success).toBe(false);
     const admin = (ranking: unknown) => adminSubmissionPatchSchema.safeParse({ ranking });
     expect(admin([null, 1, null, 2, null]).data).toEqual({ ranking: [null, 1, null, 2] });
-    for (const bad of [[], [null], [null, 1, 1]]) expect(admin(bad).success).toBe(false);
+    expect(admin([]).data).toEqual({ ranking: [] }); // random entry
+    for (const bad of [[null], [null, null], [null, 1, 1]]) expect(admin(bad).success).toBe(false);
   });
   it('fileKind', () => {
     expect(fileKind('a.PDF', 'application/pdf')).toBe('pdf');

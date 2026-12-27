@@ -3,7 +3,7 @@
  * locale: BOM, `;`, CRLF), TSV (pastes cleanly into any spreadsheet) or plain text. Everything is built from data the
  * dashboard has already loaded and decrypted, so no extra server round trip is needed.
  */
-import type { AdminSurveyDto, AllocationDto, ImportManifest, ProjectDto, SubmissionDto } from '@matwa/shared';
+import { isRandomEntry, type AdminSurveyDto, type AllocationDto, type ImportManifest, type ProjectDto, type SubmissionDto } from '@matwa/shared';
 import type { MessageKey } from './i18n/index.svelte';
 import { stripFileLinks } from './markdownImages';
 
@@ -50,7 +50,8 @@ const byName = <T>(name: (x: T) => string) => {
  */
 export function answersTable(subs: SubmissionDto[], projects: ProjectDto[], t: Translate, formatDate: (ms: number) => string): string[][] {
   const titles = titleMap(projects);
-  const maxLen = subs.reduce((m, s) => Math.max(m, s.ranking.length), 0);
+  // Random entries are marked in the first choice column, which the answer import understands.
+  const maxLen = subs.reduce((m, s) => Math.max(m, s.ranking.length, 1), 0);
   const header = [t('export.col.name'), t('export.col.comment')];
   for (let i = 1; i <= maxLen; i++) header.push(t('matching.choiceN', { n: i }));
   header.push(t('subs.submitted'));
@@ -60,6 +61,7 @@ export function answersTable(subs: SubmissionDto[], projects: ProjectDto[], t: T
     .map((s) => {
       const row = [s.name, s.comment ?? ''];
       for (let i = 0; i < maxLen; i++) row.push(titles.get(s.ranking[i] ?? 0) ?? '');
+      if (isRandomEntry(s)) row[2] = t('subs.random');
       row.push(formatDate(s.updatedAt));
       return row;
     });
@@ -72,6 +74,7 @@ export function answersText(title: string, subs: SubmissionDto[], projects: Proj
   const out = [title, '='.repeat(Math.min(title.length, 80)), t('admin.submissionsCount', { n: subs.length }), ''];
   for (const s of subs.slice().sort(byName((x) => x.name))) {
     out.push(s.name);
+    if (isRandomEntry(s)) out.push(`  ${t('subs.random')}`);
     s.ranking.forEach((pid, i) => out.push(`  ${i + 1}. ${pid === null ? '–' : (titles.get(pid) ?? '?')}`));
     if (s.comment) out.push(`  ${t('export.col.comment')}: ${s.comment.replace(/\s*\n\s*/g, ' ')}`);
     out.push('');
@@ -128,6 +131,8 @@ export interface AllocationLine {
   projectId: number | null;
   /** 1-based rank the person gave the assigned project, null if unassigned or not ranked. */
   rank: number | null;
+  /** The person ranked nothing and asked for (or was given) a random option. */
+  random: boolean;
 }
 
 export function allocationLines(a: AllocationDto, subs: SubmissionDto[], projects: ProjectDto[]): AllocationLine[] {
@@ -142,6 +147,7 @@ export function allocationLines(a: AllocationDto, subs: SubmissionDto[], project
         project: x.projectId === null ? null : (titles.get(x.projectId) ?? '?'),
         projectId: x.projectId,
         rank: i < 0 ? null : i + 1,
+        random: !!s && isRandomEntry(s),
       };
     })
     .sort(byName((l) => l.name));
@@ -151,7 +157,7 @@ export function allocationLines(a: AllocationDto, subs: SubmissionDto[], project
 export function allocationTable(lines: AllocationLine[], t: Translate): string[][] {
   return [
     [t('export.col.name'), t('matching.project'), t('matching.rank')],
-    ...lines.map((l) => [l.name, l.project ?? t('matching.unmatched'), l.rank === null ? '' : String(l.rank)]),
+    ...lines.map((l) => [l.name, l.project ?? t('matching.unmatched'), l.random ? t('subs.random') : l.rank === null ? '' : String(l.rank)]),
   ];
 }
 
@@ -169,13 +175,13 @@ export interface AllocationGroup {
   projectId: number | null;
   title: string | null;
   capacity: number | null;
-  people: { name: string; rank: number | null }[];
+  people: { name: string; rank: number | null; random: boolean }[];
 }
 
 /** One group per option (in survey order, withdrawn ones only if used), then the people without a place. */
 export function allocationGroups(lines: AllocationLine[], projects: ProjectDto[]): AllocationGroup[] {
   const used = new Set(lines.map((l) => l.projectId));
-  const pick = (pid: number | null) => lines.filter((l) => l.projectId === pid).map((l) => ({ name: l.name, rank: l.rank }));
+  const pick = (pid: number | null) => lines.filter((l) => l.projectId === pid).map((l) => ({ name: l.name, rank: l.rank, random: l.random }));
   const groups: AllocationGroup[] = projects
     .filter((p) => !p.withdrawn || used.has(p.id))
     .map((p) => ({ projectId: p.id, title: p.title, capacity: p.capacity, people: pick(p.id) }));
@@ -223,6 +229,7 @@ export function surveyManifest(survey: AdminSurveyDto): ImportManifest {
       minRank: survey.minRank,
       maxRank: survey.maxRank,
       commentEnabled: survey.commentEnabled,
+      randomEnabled: survey.randomEnabled,
       timezone: survey.timezone,
       resultsMode: survey.resultsMode,
     },

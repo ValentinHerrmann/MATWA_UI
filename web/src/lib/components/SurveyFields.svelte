@@ -68,6 +68,10 @@
   </div>
   <p class="hint flex items-center gap-1.5">{mode === 'create' ? t('field.rankHint', { n: projectCount }) : t('settings.rankChangeHint')} <InfoTip label={t('help.ranks')} text={t('help.ranksText')} /></p>
   <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="h-4 w-4" bind:checked={f.commentEnabled} /> {t('field.commentEnabled')}</label>
+  <div>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="h-4 w-4" bind:checked={f.randomEnabled} /> {t('field.randomEnabled')}</label>
+    <p class="hint">{t('field.randomEnabledHint')}</p>
+  </div>
   <div class="grid gap-4 sm:grid-cols-2">
     <div>
       <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="sf-deadline">{t('field.deadline')}</label><InfoTip label={t('help.deadline')} text={t('help.deadlineText')} /></span>

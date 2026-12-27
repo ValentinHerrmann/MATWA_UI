@@ -253,7 +253,7 @@ describe('matching, publishing and results', () => {
     const before = await save();
     expect(before.inst.placeholders).toBe(0);
 
-    for (const ranking of [[null], [], [null, b, b], [null, 99999]]) expect((await admin.patch(url, { ranking })).status).toBe(422);
+    for (const ranking of [[null], [null, null], [null, b, b], [null, 99999]]) expect((await admin.patch(url, { ranking })).status).toBe(422);
     expect((await json(await admin.patch(url, { ranking: [null, b, null] }))).ranking).toEqual([null, b]);
 
     const allocs = await json(await admin.get(`/api/admin/${slug}/allocations`));
@@ -530,5 +530,116 @@ describe('bulk submission import', () => {
     const { slug, a } = await setup();
     const res = await new Client(ctx).post(`/api/admin/${slug}/submissions/bulk`, { items: [{ name: 'X', ranking: [a] }] });
     expect(res.status).toBe(401);
+  });
+});
+
+describe('random entries', () => {
+  const setup = async (overrides: Record<string, unknown> = {}) => {
+    const { admin, slug } = await createSurvey(ctx, overrides);
+    await openSurvey(admin, slug);
+    const [a, b, g] = (await adminState(admin, slug)).projects.map((p: any) => p.id) as number[];
+    return { admin, slug, base: `/api/admin/${slug}`, a: a!, b: b!, g: g! };
+  };
+  const code = async (r: Response) => (await json(r)).error.code;
+
+  it('students may send an empty ranking only if the teacher allows it, and only while the survey is open', async () => {
+    const { admin, slug, base, a, b } = await setup();
+    expect((await adminState(admin, slug)).randomEnabled).toBe(false);
+    const refused = await studentSubmit(ctx, slug, 'Anna', []);
+    expect(refused.status).toBe(422);
+    expect(await code(refused)).toBe('VALIDATION');
+
+    const patched = await admin.patch(base, { rev: (await adminState(admin, slug)).rev, randomEnabled: true });
+    expect((await json(patched)).randomEnabled).toBe(true);
+    // Other settings leave it alone.
+    expect((await json(await admin.patch(base, { rev: (await adminState(admin, slug)).rev, title: 'Neu' }))).randomEnabled).toBe(true);
+    const ok = await studentSubmit(ctx, slug, 'Anna', []);
+    expect(ok.status).toBe(201);
+    expect(await json(ok)).toMatchObject({ name: 'Anna', ranking: [] });
+    expect((await studentSubmit(ctx, slug, 'anna', [a, b])).status).toBe(409);
+    expect((await studentSubmit(ctx, slug, 'Ben', [a])).status).toBe(422); // minRank 2 still applies to rankings
+    const s = studentClient(ctx, slug);
+    await s.post(`/api/s/${slug}/unlock`, { code: 'STUDENT1' });
+    expect((await json(await s.get(`/api/s/${slug}/survey`))).randomEnabled).toBe(true);
+
+    ctx.clock.t += 8 * 86_400_000;
+    expect(await code(await studentSubmit(ctx, slug, 'Cem', []))).toBe('CLOSED');
+  });
+
+  it('an empty ranking stays refused when every option is withdrawn', async () => {
+    const { admin, slug, base } = await setup();
+    for (const p of (await adminState(admin, slug)).projects) expect((await admin.patch(`${base}/projects/${p.id}`, { withdrawn: true })).status).toBe(204);
+    expect((await studentSubmit(ctx, slug, 'Anna', [])).status).toBe(422);
+  });
+
+  it('an unlocked entry added in bulk is replaced by the student\'s own answer; imports stay locked', async () => {
+    const { admin, slug, base, a, b } = await setup();
+    await admin.post(`${base}/submissions/bulk`, { items: [{ name: 'Anna', ranking: [] }], locked: false });
+    await admin.post(`${base}/submissions/bulk`, { items: [{ name: 'Ben', ranking: [a, b] }] });
+    expect((await studentSubmit(ctx, slug, 'Anna', [b, a])).status).toBe(201);
+    expect((await studentSubmit(ctx, slug, 'Anna', [a, b])).status).toBe(409);
+    expect((await studentSubmit(ctx, slug, 'Ben', [b, a])).status).toBe(409);
+    const subs = await json(await admin.get(`${base}/submissions`));
+    expect(subs.find((s: any) => s.name === 'Anna')).toMatchObject({ ranking: [b, a], source: 'student', locked: true });
+  });
+
+  it('can be set when creating the survey', async () => {
+    const { admin, slug } = await setup({ randomEnabled: true });
+    expect((await adminState(admin, slug)).randomEnabled).toBe(true);
+  });
+
+  it('teachers add them after the deadline; they are placed, published and survive re-encryption', async () => {
+    const { admin, slug, base, a, b, g } = await setup({ closesAt: ctx.clock.t + 3_600_000 });
+    await studentSubmit(ctx, slug, 'Anna', [b, a]);
+    await studentSubmit(ctx, slug, 'Ben', [b, g]);
+    ctx.clock.t += 2 * 3_600_000;
+    const before = await json(await admin.post(`${base}/instance`, { seed: 'x' }));
+
+    const bulk = await admin.post(`${base}/submissions/bulk`, { items: [{ name: 'Cem', ranking: [] }, { name: 'anna', ranking: [] }], onConflict: 'skip' });
+    expect(await json(bulk)).toEqual({ created: 1, updated: 0, skipped: [{ index: 1, code: 'NAME_TAKEN' }] });
+    const dana = await json(await admin.post(`${base}/submissions`, { name: 'Dana', ranking: [] }));
+    expect(dana).toMatchObject({ ranking: [], source: 'admin', locked: true });
+
+    // Adding random entries outdates what was calculated before, but not the text for MATWA.
+    const inst = await json(await admin.post(`${base}/instance`, { seed: 'x' }));
+    expect(inst.text).toBe(before.text);
+    expect(inst.instanceHash).not.toBe(before.instanceHash);
+    expect(inst.excluded.map((e: any) => e.reason)).toEqual(['random', 'random']);
+
+    const subs = await json(await admin.get(`${base}/submissions`));
+    const id = (n: string) => subs.find((s: any) => s.name === n).id as number;
+    const post = (assignments: { submissionId: number; projectId: number | null }[]) =>
+      admin.post(`${base}/allocations`, { instanceHash: inst.instanceHash, seed: inst.seed, algorithm: 'Greedy', source: 'matws', assignments });
+    const ranked = [
+      { submissionId: id('Anna'), projectId: b },
+      { submissionId: id('Ben'), projectId: g },
+    ];
+    expect(await code(await post([...ranked, { submissionId: id('Cem'), projectId: b }]))).toBe('CAPACITY_EXCEEDED');
+    expect((await post([...ranked, { submissionId: id('Cem'), projectId: a }, { submissionId: id('Cem'), projectId: a }])).status).toBe(422);
+    expect((await post([{ submissionId: id('Cem'), projectId: a }, ranked[0]!])).status).toBe(422); // Ben is missing
+    expect((await post([...ranked, { submissionId: 999_999, projectId: a }])).status).toBe(422);
+    // An entry for them is optional.
+    expect((await json(await post(ranked))).stats).toMatchObject({ matched: 2, unmatched: 2 });
+
+    const alloc = await json(await post([...ranked, { submissionId: id('Cem'), projectId: a }, { submissionId: id('Dana'), projectId: a }]));
+    expect(alloc.stats).toMatchObject({ profile: [1, 1], matched: 4, unmatched: 0, unranked: 2 });
+    expect(alloc.stale).toBe(false);
+    expect((await admin.post(`${base}/publish`, { allocationId: alloc.id })).status).toBe(200);
+    const results = await json(await admin.get(`/api/r/${slug}/results`));
+    expect(results.projects.find((p: any) => p.title === 'Alpha').students).toEqual(['Cem', 'Dana']);
+
+    expect((await admin.post(`${base}/rekey`)).status).toBe(200);
+    const after = await adminState(admin, slug);
+    expect(after.publishedStale).toBe(false);
+    expect((await json(await admin.get(`${base}/submissions`))).find((s: any) => s.name === 'Cem').ranking).toEqual([]);
+
+    // Renaming does not outdate the result, but an answer or a removal does.
+    expect((await admin.patch(`${base}/submissions/${id('Cem')}`, { name: 'Cem Yilmaz' })).status).toBe(200);
+    expect((await adminState(admin, slug)).publishedStale).toBe(false);
+    expect((await admin.del(`${base}/submissions/${id('Dana')}`)).status).toBe(204);
+    expect((await adminState(admin, slug)).publishedStale).toBe(true);
+
+    const csv = await (await admin.get(`${base}/export.csv?lang=de`)).text();
+    expect(csv).toContain('Cem Yilmaz;;Zufallsplatz;');
   });
 });
