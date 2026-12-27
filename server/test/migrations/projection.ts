@@ -65,6 +65,8 @@ export async function projectAll(ctx: TestCtx, creds: FixtureCredential[]): Prom
       minRank: s.minRank,
       maxRank: s.maxRank,
       commentEnabled: s.commentEnabled,
+      // Added in v3: only listed when on, so the projections of older fixtures stay the same.
+      ...(s.randomEnabled ? { randomEnabled: true } : {}),
       closesAt: s.closesAt,
       expiresAt: s.expiresAt,
       timezone: s.timezone,

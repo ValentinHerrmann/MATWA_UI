@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
-  import { extractMatching, parseMatching, ParseError, rankProfile, type AllocationDto, type InstanceDto, type PublicConfigDto, type RankProfile } from '@matwa/shared';
+  import { extractMatching, fillRandomly, isRandomEntry, parseMatching, ParseError, rankProfile, type AllocationDto, type InstanceDto, type PublicConfigDto } from '@matwa/shared';
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
-  import { CalcProgress } from '$lib/calcProgress.svelte';
+  import { ask } from '$lib/ask.svelte';
+  import { CalcProgress, type VariantResult } from '$lib/calcProgress.svelte';
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { isLocalAlgorithm, LOCAL_ALGORITHMS, type LocalAlgorithm } from '$lib/localSolver';
   import { SolverLoadError, startSolver } from '$lib/solverClient';
@@ -27,18 +28,24 @@
   const names = $derived(new Map(subs.map((s) => [s.id, s.name])));
   const titles = $derived(new Map(survey.projects.map((p) => [p.id, p.title])));
   const rankings = $derived(new Map(subs.map((s) => [s.id, s.ranking])));
+  const randomIds = $derived(new Set(subs.filter(isRandomEntry).map((s) => s.id)));
   const collator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
   const surveyOpen = $derived(survey.effectiveState === 'open' || survey.effectiveState === 'draft');
+  /** People with a random option who got a place. */
+  const randomPlaced = (a: Pick<AllocationDto, 'assignments'>) => a.assignments.filter((x) => x.projectId !== null && randomIds.has(x.submissionId)).length;
   /** The demo survey shows stored MATWA results; nothing new can be saved. */
   const ro = $derived(survey.demo);
-  const canCalculate = $derived(activeProjects.length > 0 && subs.length > 0 && !ro);
+  const anyRanked = $derived(subs.some((s) => !isRandomEntry(s)));
+  const canCalculate = $derived(activeProjects.length > 0 && anyRanked && !ro);
 
   /** MATWA/parse errors carry a readable message; API errors are translated. */
   const errorText = (e: unknown) => (e instanceof ApiError ? tError(e.code) : e instanceof Error ? e.message : String(e));
-  const loadAll = () => Promise.all([data.reloadSubs(), data.reloadAllocations()]);
 
   // ------------------------------------------------------------------ calculating
   let inst = $state<InstanceDto | null>(null);
+  /** People whose options were all withdrawn. */
+  const noValid = $derived(inst?.excluded.filter((e) => e.reason === 'no_valid_preferences') ?? []);
+  const instPeople = $derived(inst ? Object.keys(inst.studentMap).length + inst.excluded.length : 0);
   let algs = $state<Record<string, string> | null>(null);
   let selected = $state<Record<string, boolean>>({});
   let runState = $state<Record<string, { status: 'running' | 'done' | 'error'; message?: string }>>({});
@@ -58,15 +65,26 @@
   const paste = new Action();
 
   async function buildInstance() {
-    await loadAll();
+    // The options too: the random places are drawn here, so capacities must be the ones the instance is built from.
+    await data.reloadAll();
     inst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, {});
   }
 
-  /** Stores a result; returns how many people got which choice. */
-  async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown): Promise<RankProfile> {
+  /**
+   * Stores a matching. Whoever has no place yet, and everyone with a random entry, gets one of the places left.
+   * Returns how many people got which choice.
+   */
+  async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown): Promise<VariantResult> {
     if (!inst) throw new Error('no instance');
-    const parsed = parseMatching(text, inst.studentMap, inst.projectMap);
-    const assignments = Object.values(inst.studentMap).map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null }));
+    const parsed = parseMatching(text, inst.studentMap, inst.projectMap, inst.placeholders);
+    const excluded = (random: boolean) => inst!.excluded.filter((e) => (e.reason === 'random') === random).map((e) => e.submissionId);
+    const assignments = fillRandomly({
+      assignments: [...Object.values(inst.studentMap), ...excluded(false)].map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null })),
+      randomIds: excluded(true),
+      projects: activeProjects.map((p) => ({ projectId: p.id, capacity: p.capacity })),
+      seed: inst.seed,
+      removed: new Map(subs.map((s) => [s.id, s.removed])),
+    });
     await api.post(`/api/admin/${survey.slug}/allocations`, {
       instanceHash: inst.instanceHash,
       seed: inst.seed,
@@ -76,8 +94,7 @@
       matwaStats: stats,
       ...(raw !== undefined ? { rawResult: raw } : {}),
     });
-    // Like the server's statistics: excluded people count as without a place.
-    return rankProfile([...assignments, ...inst.excluded.map((e) => ({ submissionId: e.submissionId, projectId: null }))], rankings);
+    return { ...rankProfile(assignments, rankings), random: randomPlaced({ assignments }) };
   }
 
   async function runMatwa(algorithm: string) {
@@ -88,7 +105,7 @@
   }
 
   /** Runs the algorithms one after another with `run`, which stores the result; returns the errors. */
-  async function runAlgorithms(list: string[], step: 'matwa' | 'browser' = 'matwa', run: (algorithm: string) => Promise<RankProfile> = runMatwa): Promise<unknown[]> {
+  async function runAlgorithms(list: string[], step: 'matwa' | 'browser' = 'matwa', run: (algorithm: string) => Promise<VariantResult> = runMatwa): Promise<unknown[]> {
     const before = new Set(data.allocations.map((a) => a.id));
     const errors: unknown[] = [];
     running = true;
@@ -178,7 +195,7 @@
       async () => {
         progress.beginStep('prepare');
         await buildInstance();
-        progress.size = { people: Object.keys(inst!.studentMap).length, options: Object.keys(inst!.projectMap).length };
+        progress.size = { people: instPeople, options: Object.keys(inst!.projectMap).length };
         progress.endStep('prepare');
         const missing = await calculateWithMatwa();
         if (missing.length) await calculateInBrowser(missing);
@@ -238,14 +255,16 @@
           ...Object.entries(inst.studentMap).map(([k, v]) => `${k}\t${names.get(v) ?? v}`),
           '# Projects (MATWA id -> title)',
           ...Object.entries(inst.projectMap).map(([k, v]) => `${k}\t${titles.get(v) ?? v}`),
+          ...(inst.placeholders ? [`# The last ${inst.placeholders} student(s) and project(s) are placeholders for empty ranks`] : []),
         ].join('\n')
       : '',
   );
 
   // ------------------------------------------------------------------ comparing
-  /** Fewest people without a place, then most first choices, then most second choices, …, then lowest average. */
+  /** Fewest people without a place, then fewest placed on something they did not choose, then most first choices, then most second choices, …, then lowest average. */
   function better(a: AllocationDto, b: AllocationDto): number {
     if (a.stats.unmatched !== b.stats.unmatched) return a.stats.unmatched - b.stats.unmatched;
+    if (a.stats.unranked !== b.stats.unranked) return a.stats.unranked - b.stats.unranked;
     const n = Math.max(a.stats.profile.length, b.stats.profile.length);
     for (let i = 0; i < n; i++) {
       const d = (b.stats.profile[i] ?? 0) - (a.stats.profile[i] ?? 0);
@@ -284,17 +303,42 @@
 
   // ------------------------------------------------------------------ actions
   const main = new Action();
-  const act = (fn: () => Promise<unknown>) => main.run(async () => { await fn(); await data.reloadAll(); }, reasonMessage('transition'));
-  function publish(a: AllocationDto) {
-    const mustClose = survey.effectiveState === 'open' || survey.effectiveState === 'draft';
-    if (!confirm(mustClose ? t('alloc.confirmClosePublish', { name: nameOf(a) }) : t('alloc.confirmPublish', { name: nameOf(a) }))) return;
-    act(async () => {
-      if (mustClose) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
+
+  // Publishing asks in the page itself: see $lib/ask.svelte. This is a dialog of its own because its text
+  // follows the state of the survey, which can change while it is open.
+  const pub = new Action();
+  let pubOpen = $state(false);
+  let toPublish = $state<AllocationDto | null>(null);
+  function askPublish(a: AllocationDto) {
+    toPublish = a;
+    pub.error = null;
+    pubOpen = true;
+  }
+  async function publish() {
+    const a = toPublish;
+    if (!a || pub.busy) return;
+    const closing = surveyOpen; // what the dialog announced
+    const ok = await pub.run(async () => {
+      await data.reloadSurvey(); // it may have been closed meanwhile, e.g. by an attempt that failed halfway
+      if (closing && surveyOpen) await api.post(`/api/admin/${survey.slug}/transition`, { to: 'closed' });
       await api.post(`/api/admin/${survey.slug}/publish`, { allocationId: a.id });
-    }).then((ok) => ok && goto('publish'));
+    }, reasonMessage('transition'));
+    await data.reloadAll().catch(() => {});
+    if (!ok) return;
+    pubOpen = false;
+    goto('publish');
   }
   function remove(a: AllocationDto) {
-    if (confirm(t('matching.confirmDelete'))) act(() => api.del(`/api/admin/${survey.slug}/allocations/${a.id}`));
+    void ask({
+      title: nameOf(a),
+      text: t('matching.confirmDelete'),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/allocations/${a.id}`);
+        await data.reloadAll().catch(() => {}); // it is deleted: a failed reload is no reason to try again
+      },
+    });
   }
 
   let detail = $state<AllocationDto | null>(null);
@@ -320,7 +364,7 @@
     editQuery = '';
     setOnlyIssues(false);
     if (!(await main.run(async () => (editInst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, { seed: a.seed }))))) return;
-    const included = new Set(Object.values(editInst!.studentMap));
+    const included = new Set([...Object.values(editInst!.studentMap), ...editInst!.excluded.map((e) => e.submissionId)]);
     editAssign = Object.fromEntries(a.assignments.filter((x) => included.has(x.submissionId)).map((x) => [x.submissionId, x.projectId]));
     for (const sid of included) if (!(sid in editAssign)) editAssign[sid] = null;
     editOpen = true;
@@ -379,11 +423,12 @@
   {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
   {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
   {#if notice && !calc.busy && !calc.error}<p class="alert-info" role="status">{t(`alloc.notice.${notice}`)}</p>{/if}
-  {#if inst && inst.excluded.length}
-    <p class="alert-warn">{t('matching.excludedHint', { names: inst.excluded.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
+  {#if randomIds.size}<p class="alert-info">{t('alloc.randomHint', { n: randomIds.size })}</p>{/if}
+  {#if noValid.length}
+    <p class="alert-warn">{t('matching.excludedHint', { names: noValid.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
   {/if}
-  {#if inst && Object.keys(inst.studentMap).length > inst.totalCapacity}
-    <p class="alert-warn">{t('overview.capacityWarning', { n: Object.keys(inst.studentMap).length - inst.totalCapacity })}</p>
+  {#if inst && instPeople > inst.totalCapacity}
+    <p class="alert-warn">{t('overview.capacityWarning', { n: instPeople - inst.totalCapacity })}</p>
   {/if}
   {#if main.error}<p class="alert-error" role="alert">{main.error}</p>{/if}
 
@@ -416,7 +461,7 @@
     <div class="mt-4 space-y-4 border-l-2 border-neutral-300 pl-4 text-sm dark:border-neutral-700">
       <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.advancedHint')}</p>
       <div class="flex flex-wrap gap-2">
-        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || calc.busy || running || !activeProjects.length || !subs.length}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
+        <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || calc.busy || running || !activeProjects.length || !anyRanked}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
         {#if inst}
           <button class="btn-secondary btn-sm" onclick={() => (showText = !showText)}>{showText ? t('common.hide') : t('matching.showText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => copyText(inst!.text)}>{t('matching.copyText')}</button>
@@ -479,7 +524,7 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('alloc.showList')}</button>
         {#if !a.published}
-          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => publish(a)}>
+          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => askPublish(a)}>
             {surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}
           </button>
         {/if}
@@ -490,7 +535,7 @@
     <p class="mt-2 text-neutral-800 dark:text-neutral-200">
       {t('alloc.summary', { n: a.stats.profile[0] ?? 0, total })}{#if a.stats.unmatched}<span class="text-red-700 dark:text-red-400">{' · '}{t('alloc.summaryUnmatched', { n: a.stats.unmatched })}</span>{/if}
     </p>
-    <div class="mt-2 max-w-xl"><ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} {total} /></div>
+    <div class="mt-2 max-w-xl"><ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} random={randomPlaced(a)} {total} /></div>
     {#if a.stale}
       <p class="mt-2 text-sm text-amber-900 dark:text-amber-300">
         {changed ? t('alloc.staleChanged', { n: changed }) : t('alloc.staleOther')}
@@ -511,8 +556,18 @@
         <div class="min-w-0"><dt class="text-neutral-500">Seed</dt><dd class="font-mono break-all">{detail.seed}</dd></div>
         {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div class="min-w-0"><dt class="text-neutral-500 break-all">{k}</dt><dd class="font-mono break-all">{v}</dd></div>{/each}
       </dl>
+      {#if Object.keys(detail.stats.matwa).length && subs.some((s) => s.ranking.includes(null))}<p class="hint">{t('alloc.gapNote')}</p>{/if}
     </details>
   {/if}
+</Modal>
+
+<Modal bind:open={pubOpen} title={surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')} compact>
+  {#if toPublish}<p>{t(surveyOpen ? 'alloc.confirmClosePublish' : 'alloc.confirmPublish', { name: nameOf(toPublish) })}</p>{/if}
+  {#if pub.error}<p class="alert-error mt-3" role="alert">{pub.error}</p>{/if}
+  {#snippet footer()}
+    <button class="btn-secondary" onclick={() => (pubOpen = false)}>{t('common.cancel')}</button>
+    <button class="btn-primary" disabled={pub.busy} onclick={publish}>{surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}</button>
+  {/snippet}
 </Modal>
 
 <Modal bind:open={editOpen} title={t('matching.adjustTitle')} wide>
@@ -539,7 +594,7 @@
         {@const r = rankOf(sid, editAssign[sid] ?? null)}
         <tr class="border-t border-neutral-100 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-2 max-sm:py-2 dark:border-neutral-800">
           <td class="py-1.5 pr-2 break-anywhere max-sm:p-0 max-sm:font-medium">{names.get(sid)}</td>
-          <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null ? 'text-red-600 dark:text-red-400' : 'text-neutral-500'}">{r === null ? '—' : t('matching.choiceN', { n: r })}</td>
+          <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null && !randomIds.has(sid) ? 'text-red-600 dark:text-red-400' : 'text-neutral-500'}">{randomIds.has(sid) ? t('subs.random') : r === null ? '—' : t('matching.choiceN', { n: r })}</td>
           <td class="py-1.5 max-sm:col-span-2 max-sm:pt-1 max-sm:pb-0">
             <select class="input py-1 max-sm:py-2" bind:value={editAssign[sid]} aria-label={names.get(sid)}>
               <option value={null}>— {t('alloc.withoutPlace')} —</option>

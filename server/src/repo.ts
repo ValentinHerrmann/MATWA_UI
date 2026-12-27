@@ -2,6 +2,7 @@ import { isDemoSlug } from './demo/registry';
 import {
   allocationStatsV1,
   buildInstance,
+  type Ranking,
   fileKind,
   instanceHashMaterial,
   type AdminSurveyDto,
@@ -207,12 +208,15 @@ interface SubmissionRow {
 export interface SubmissionData {
   name: string;
   comment: string | null;
-  ranking: number[];
+  ranking: Ranking;
+  /** Only stored if there are any. */
+  removed?: number[];
 }
 
 /** Seal a submission to the survey's public key: anyone may write, only the admin can read. */
 export function sealSubmission(publicKey: string, d: SubmissionData): string {
-  return sealTo(publicKey, JSON.stringify({ v: 1, name: d.name, comment: d.comment, ranking: d.ranking }), 'submission');
+  const removed = d.removed?.length ? { removed: d.removed } : {};
+  return sealTo(publicKey, JSON.stringify({ v: 1, name: d.name, comment: d.comment, ranking: d.ranking, ...removed }), 'submission');
 }
 
 export function listSubmissions(db: DB, surveyId: number, opener: SealOpener): SubmissionDto[] {
@@ -227,6 +231,7 @@ export function listSubmissions(db: DB, surveyId: number, opener: SealOpener): S
       id: r.id,
       name: d.name,
       ranking: d.ranking,
+      removed: d.removed ?? [],
       comment: d.comment,
       locked: r.locked === 1,
       source: r.source,
@@ -236,7 +241,7 @@ export function listSubmissions(db: DB, surveyId: number, opener: SealOpener): S
   });
 }
 
-export function rankingsBySubmission(subs: SubmissionDto[]): Map<number, number[]> {
+export function rankingsBySubmission(subs: SubmissionDto[]): Map<number, Ranking> {
   return new Map(subs.map((s) => [s.id, s.ranking]));
 }
 
@@ -292,7 +297,7 @@ export function buildSurveyInstance(
 ): { built: BuiltInstance; hash: string } {
   const projects = listProjectMeta(db, surveyId, true);
   const built = buildInstance({
-    students: subs.map((s) => ({ submissionId: s.id, ranking: s.ranking })),
+    students: subs.map((s) => ({ submissionId: s.id, ranking: s.ranking, removed: s.removed })),
     projects: projects.map((p) => ({ projectId: p.id, capacity: p.capacity })),
     seed,
   });
@@ -397,6 +402,7 @@ export function adminSurveyDto(view: AdminView, now: number): AdminSurveyDto {
     minRank: s.min_rank,
     maxRank: s.max_rank,
     commentEnabled: s.comment_enabled === 1,
+    randomEnabled: s.random_enabled === 1,
     closesAt: s.closes_at,
     expiresAt: s.expires_at,
     timezone: s.timezone,

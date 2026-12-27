@@ -2,6 +2,7 @@
   import { MAX_CAPACITY, type AdminSurveyDto, type FileDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
   import { untrack } from 'svelte';
   import { Action } from '$lib/action.svelte';
+  import { ask } from '$lib/ask.svelte';
   import { api, ApiError, uploadFile } from '$lib/api';
   import { ImageSession } from '$lib/imageSession';
   import { withoutEmbedded } from '$lib/markdownImages';
@@ -149,7 +150,16 @@
     }, (err) => (err instanceof ApiError ? null : (err as Error).message));
   }
   function removeAttachment(f: FileDto) {
-    if (confirm(t('files.confirmDelete', { name: f.filename }))) attach.run(async () => { await api.del(`/api/admin/${survey.slug}/files/${f.uuid}`); await reload(); });
+    void ask({
+      title: t('common.delete'),
+      text: t('files.confirmDelete', { name: f.filename }),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/files/${f.uuid}`);
+        await reload().catch(() => {});
+      },
+    });
   }
 
   function move(idx: number, delta: number) {
@@ -161,8 +171,16 @@
   }
 
   function remove(p: ProjectDto) {
-    if (!confirm(t('projects.confirmDelete', { title: p.title }))) return;
-    run(() => api.del(`/api/admin/${survey.slug}/projects/${p.id}`));
+    void ask({
+      title: t('common.delete'),
+      text: t('projects.confirmDelete', { title: p.title }),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/projects/${p.id}`);
+        await reload().catch(() => {});
+      },
+    });
   }
   async function applyImport(plan: ImportPlan) {
     importFailed = [];

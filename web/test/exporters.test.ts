@@ -20,8 +20,8 @@ import { de } from '../src/lib/i18n/de';
 const t = (k: keyof typeof de, p: Record<string, string | number> = {}) => de[k].replace(/\{(\w+)\}/g, (_, x: string) => String(p[x]));
 const proj = (id: number, title: string, capacity = 2, withdrawn = false): ProjectDto => ({ id, position: id, title, descriptionMd: '', capacity, withdrawn });
 const projects = [proj(1, 'Alpha'), proj(2, 'Beta', 1), proj(3, 'Gamma', 1, true)];
-const sub = (id: number, name: string, ranking: number[], comment: string | null = null): SubmissionDto => ({
-  id, name, ranking, comment, locked: true, source: 'student', createdAt: 0, updatedAt: 0,
+const sub = (id: number, name: string, ranking: (number | null)[], comment: string | null = null): SubmissionDto => ({
+  id, name, ranking, removed: [], comment, locked: true, source: 'student', createdAt: 0, updatedAt: 0,
 });
 const subs = [sub(1, 'Zoe', [2, 1]), sub(2, 'adam', [1], '=cmd'), sub(3, 'Ben', [1, 2, 3])];
 
@@ -43,6 +43,29 @@ describe('exporters', () => {
       ['Zoe', [2, 1], null],
     ]);
     expect(answersText('S', subs, projects, t)).toContain('Ben\r\n  1. Alpha\r\n  2. Beta\r\n  3. Gamma');
+  });
+
+  it('keeps empty ranks in the export, the re-import and the demand', () => {
+    const gap = [sub(1, 'Ada', [null, 2, null, 1])];
+    const table = answersTable(gap, projects, t, () => 'D');
+    expect(table[1]).toEqual(['Ada', '', '', 'Beta', '', 'Alpha', 'D']);
+    const { rows } = parseTable(toDelimited(table, 'csv'));
+    const [back] = buildRows(rows, guessColumns(rows), { projects, existing: new Set(), overwrite: false, minRank: 2, maxRank: 2 });
+    expect(back).toMatchObject({ ranking: [null, 2, null, 1], status: 'warn', issues: [{ code: 'gap' }] });
+    expect(answersText('S', gap, projects, t)).toContain('Ada\r\n  1. –\r\n  2. Beta\r\n  3. –\r\n  4. Alpha');
+    expect(demandStats(gap, projects).map((r) => [r.byRank, r.any])).toEqual([[[0, 0, 0, 1], 1], [[0, 1, 0, 0], 1], [[0, 0, 0, 0], 0]]);
+  });
+
+  it('ignores blank spare columns in an import', () => {
+    const opts = { projects, existing: new Set<string>(), overwrite: false, minRank: 1, maxRank: 3 };
+    const read = (text: string) => {
+      const { rows } = parseTable(text);
+      return buildRows(rows, guessColumns(rows), opts).map((r) => [r.ranking, r.status]);
+    };
+    expect(read('Name;Group;First;Second\nAda;;Alpha;Beta\nBen;;Beta;')).toEqual([[[1, 2], 'ok'], [[2], 'ok']]);
+    expect(read('Ada;;Alpha;Beta\nBen;;Beta;Alpha')).toEqual([[[1, 2], 'ok'], [[2, 1], 'ok']]);
+    // One row with a blank cell only: a gap, and the teacher is told.
+    expect(read('Name;First;Second\nAda;;Alpha\nBen;Beta;')).toEqual([[[null, 1], 'warn'], [[2], 'ok']]);
   });
 
   it('computes demand per rank', () => {
@@ -69,6 +92,22 @@ describe('exporters', () => {
       [t('matching.unmatched'), '', '1', 'Ben'],
     ]);
     expect(allocationText('S', lines, projects, t)).toContain('Alpha (1/2)\r\n  - adam');
+  });
+
+  it('marks random entries and reads them back', () => {
+    const list = [sub(1, 'Zoe', []), sub(2, 'Ben', [2, 1])];
+    const table = answersTable(list, projects, t, () => 'D');
+    expect(table[2]).toEqual(['Zoe', '', 'Zufallsplatz', '', 'D']);
+    expect(answersTable([list[0]!], projects, t, () => 'D')[1]).toEqual(['Zoe', '', 'Zufallsplatz', 'D']);
+    expect(answersText('S', list, projects, t)).toContain('Zoe\r\n  Zufallsplatz');
+    const { rows } = parseTable(toDelimited(table, 'csv'));
+    const back = buildRows(rows, guessColumns(rows), { projects, existing: new Set(), overwrite: false, minRank: 1, maxRank: 3 });
+    expect(back.map((r) => [r.name, r.ranking, r.random, r.status])).toEqual([
+      ['Ben', [2, 1], false, 'ok'],
+      ['Zoe', [], true, 'ok'],
+    ]);
+    const lines = allocationLines({ id: 1, assignments: [{ submissionId: 1, projectId: 1 }] } as AllocationDto, list, projects);
+    expect(allocationTable(lines, t)[1]).toEqual(['Zoe', 'Alpha', 'Zufallsplatz']);
   });
 
   it('exports projects as options.csv and makes file names', () => {

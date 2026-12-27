@@ -13,11 +13,11 @@ beforeAll(async () => {
 });
 
 /** Solves through the same build/parse functions as the app and checks that the result is a valid allocation. */
-function solve(rankings: number[][], capacities: number[], goal: LocalGoal) {
+function solve(rankings: (number | null)[][], capacities: number[], goal: LocalGoal) {
   const students = rankings.map((ranking, i) => ({ submissionId: 100 + i, ranking }));
   const projects = capacities.map((capacity, i) => ({ projectId: i + 1, capacity }));
   const built = buildInstance({ students, projects, seed: 'test' });
-  const { assigned, unmatched, ignoredLines } = parseMatching(solveInstance(highs, built.text, goal), built.studentMap, built.projectMap);
+  const { assigned, unmatched, ignoredLines } = parseMatching(solveInstance(highs, built.text, goal), built.studentMap, built.projectMap, built.placeholders);
   expect(ignoredLines).toBe(0);
   projects.forEach((p) => expect([...assigned.values()].filter((id) => id === p.projectId).length).toBeLessThanOrEqual(p.capacity));
   const all = [...assigned].map(([submissionId, projectId]) => ({ submissionId, projectId: projectId as number | null }));
@@ -85,4 +85,58 @@ it('names local results so that they are described like the MATWA ones but told 
   expect(LOCAL_ALGORITHMS.map((a) => allocationKind({ source: 'matws', algorithm: a.name }))).toEqual(['generous', 'average', 'mostFirst']);
   expect(LOCAL_ALGORITHMS.every((a) => isLocalAlgorithm(a.name))).toBe(true);
   expect(isLocalAlgorithm('Greedy (1-sided preferences)')).toBe(false);
+});
+
+describe('gaps in rankings', () => {
+  /** Best profile over all valid allocations: most people placed, then the goal. */
+  function bruteForce(rankings: (number | null)[][], capacities: number[], goal: LocalGoal): number[] {
+    const width = Math.max(...rankings.map((r) => r.length));
+    let best: { key: number[]; profile: number[] } | null = null;
+    const left = capacities.slice();
+    const profile = Array<number>(width).fill(0);
+    const visit = (i: number) => {
+      if (i === rankings.length) {
+        const placed = profile.reduce((a, b) => a + b, 0);
+        const goalKey =
+          goal === 'greedy' ? profile : goal === 'generous' ? profile.map((x) => -x).reverse() : [-profile.reduce((a, n, r) => a + n * (r + 1), 0)];
+        const key = [placed, ...goalKey];
+        const diff = best ? (key.map((x, j) => x - best!.key[j]!).find((d) => d !== 0) ?? 0) : 1;
+        if (diff > 0) best = { key, profile: profile.slice() };
+        return;
+      }
+      visit(i + 1);
+      rankings[i]!.forEach((pid, rank) => {
+        if (pid === null || left[pid - 1] === 0) return;
+        left[pid - 1]!--;
+        profile[rank]!++;
+        visit(i + 1);
+        left[pid - 1]!++;
+        profile[rank]!--;
+      });
+    };
+    visit(0);
+    return best!.profile;
+  }
+  const strip = (p: number[]) => p.join(' ').replace(/( 0)+$/, '');
+
+  it.each(['greedy', 'generous', 'cost'] as const)('finds the best allocation (%s)', (goal) => {
+    const cost = (p: number[]) => p.reduce((a, n, r) => a + n * (r + 1), 0);
+    for (let i = 0; i < 40; i++) {
+      const pick = (label: string, max: number) => seededShuffle(Array.from({ length: max }, (_, k) => k + 1), `${i}-${label}`)[0]!;
+      const capacities = [1, 1, 1, 1].map((_, p) => pick(`c${p}`, 2));
+      const rankings = Array.from({ length: 5 }, (_, s) => {
+        const r: (number | null)[] = seededShuffle([1, 2, 3, 4], `${i}-r${s}`);
+        const gaps = pick(`g${s}`, 4) - 1;
+        for (let g = 0; g < gaps; g++) r[pick(`p${s}${g}`, 3) - 1] = null;
+        return r;
+      });
+      const got = solve(rankings, capacities, goal).profile;
+      const want = bruteForce(rankings, capacities, goal);
+      const label = JSON.stringify({ rankings, capacities });
+      if (goal === 'cost') {
+        const total = (p: number[]) => p.reduce((a, b) => a + b, 0);
+        expect([total(got), cost(got)], label).toEqual([total(want), cost(want)]);
+      } else expect(strip(got), label).toBe(strip(want));
+    }
+  });
 });

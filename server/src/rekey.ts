@@ -125,7 +125,7 @@ export async function rekeySurvey(deps: AppDeps, view: AdminView): Promise<{ adm
       for (const sub of listSubmissions(db, s.id, submissionOpener(s, old.ka))) {
         db.prepare('UPDATE submissions SET name_tag = ?, data_enc = ? WHERE id = ?').run(
           nameTag(keys.ks, normalizeName(sub.name)),
-          sealSubmission(fresh.columns.sub_public_key, { name: sub.name, comment: sub.comment, ranking: sub.ranking }),
+          sealSubmission(fresh.columns.sub_public_key, { name: sub.name, comment: sub.comment, ranking: sub.ranking, removed: sub.removed }),
           sub.id,
         );
       }

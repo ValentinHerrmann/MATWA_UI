@@ -279,8 +279,8 @@ test('creator, students, matching (paste fallback), publish and results', async 
   await dialog.getByRole('button', { name: 'Close' }).click();
 
   // Publishing from an open survey closes it first.
-  admin.once('dialog', (d) => d.accept());
   await admin.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await admin.getByRole('dialog').getByRole('button', { name: 'Close survey and publish' }).click();
   await expect(admin.getByText(/The allocation has been published since/)).toBeVisible();
   await expect(admin.getByRole('heading', { name: 'Published allocation' })).toBeVisible();
   await shot(admin, 'admin-publish');
@@ -448,11 +448,11 @@ test('shows the progress live while MATWA calculates', async ({ page, browser })
   expect(errors).toEqual([]);
 });
 
-test('says so when a variant fails, and counts excluded people like the saved result', async ({ page, browser }) => {
+test('says so when a variant fails, and counts everybody like the saved result', async ({ page, browser }) => {
   const errors = watchConsole(page);
   await mockMatwa(page, { run: (algorithm) => (algorithm.startsWith('Stable') ? true : 'failure') });
   await surveyToAllocate(page, browser, 'Partly failed');
-  // Stud Two only chose P1 and is excluded once it is withdrawn.
+  // Stud Two only chose P1: once it is withdrawn, MATWA does not get that answer, and three people share two places.
   const sections = page.getByRole('navigation', { name: 'Sections' });
   await sections.getByRole('link', { name: /Options/ }).click();
   await page.getByRole('row', { name: /P1/ }).getByRole('button', { name: 'Withdraw' }).click();
@@ -463,7 +463,10 @@ test('says so when a variant fails, and counts excluded people like the saved re
   const panel = page.getByTestId('calc-progress');
   await expect(panel.getByRole('heading')).toHaveText('Not everything could be calculated');
   await expectVariants(page, ['done', 'failed', 'failed', 'failed']);
-  await expect(page.getByRole('img', { name: /Without a place: 2$/ })).toHaveCount(2); // in the panel and in the results
+  await expect(panel).toContainText('3 people, 1 options');
+  const live = (await panel.getByRole('img').getAttribute('aria-label'))!;
+  expect(live).toContain('Without a place: 1');
+  await expect(page.getByRole('img', { name: live, exact: true })).toHaveCount(2); // in the panel and in the results
 
   // The advanced tools cannot interfere while the next calculation is still collecting answers.
   await page.getByText('Advanced: MATWA tools').click();
@@ -514,9 +517,124 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
   await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toHaveCount(3);
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
   await shot(page, 'admin-allocate-browser');
-  page.on('dialog', (d) => d.accept());
+  // Publishing works in a browser that suppresses confirm(), and can be retried when it failed after closing the survey.
+  await page.evaluate(() => (window.confirm = () => false));
+  await page.route('**/publish', (route) => route.abort(), { times: 1 });
   await page.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Close survey and publish' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Cannot reach the server');
+  errors.length = 0; // the aborted request
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Publish', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Unpublish' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Unpublish' }).click();
+  await expect(page.getByText('Nothing is published yet.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('asks in the page, not with browser pop-ups, before deleting and renaming', async ({ page, browser }) => {
+  const errors = watchConsole(page);
+  // A browser that suppresses pop-ups answers "no" to all of them without showing anything.
+  await page.addInitScript(() => {
+    window.confirm = () => false;
+    window.prompt = () => null;
+  });
+  await page.route(MATWS, (route) => route.abort());
+  await surveyToAllocate(page, browser, 'Pop-ups');
+  const dialog = page.getByRole('dialog');
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  const confirmDelete = () => dialog.last().getByRole('button', { name: 'Delete', exact: true }).click();
+
+  // A result: cancelling keeps it, an error stays in the dialog, and the second try deletes it.
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click({ timeout: 30_000 });
+  const results = page.getByTestId('alloc-origin');
+  await expect(results).toHaveCount(3);
+  const deleteFirst = () => page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await deleteFirst();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  // Asking again right after cancelling: the browser reports the first close late, which must not close the new question.
+  await deleteFirst();
+  await page.evaluate(async () => {
+    const button = (label: string, root: ParentNode) => Array.from(root.querySelectorAll('button')).find((b) => b.textContent!.trim() === label)!;
+    const settle = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); }; // lets the page update, but no events in
+    button('Cancel', document.querySelector('dialog[open]')!).click();
+    await settle();
+    button('Delete', document.querySelector('main ul')!).click();
+    await settle();
+  });
+  await page.waitForTimeout(200);
+  await expect(dialog).toBeVisible();
+  await page.route('**/allocations/*', (route) => route.abort(), { times: 1 });
+  await confirmDelete();
+  await expect(dialog.getByRole('alert')).toContainText('Cannot reach the server');
+  await expect(results).toHaveCount(3);
+  await confirmDelete();
+  await expect(dialog).toBeHidden();
+  await expect(results).toHaveCount(2);
+
+  // An answer: the question opens on top of the edit dialog.
+  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await page.getByRole('button', { name: 'Stud Two' }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toHaveCount(2);
+  await shot(page, 'admin-confirm');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDelete();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stud Two' })).toHaveCount(0);
+  // Several answers at once.
+  await page.getByLabel('Select all shown').check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toContainText('Permanently delete 2 answers?');
+  await confirmDelete();
+  await expect(page.getByRole('button', { name: 'Stud One' })).toHaveCount(0);
+
+  // Files: the upload warning, renaming and deleting.
+  await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Files' }).click();
+  const pick = () => page.getByLabel('Upload files').locator('input[type=file]').setInputFiles({ name: 'data.zip', mimeType: 'application/zip', buffer: Buffer.from('x') });
+  await pick();
+  await expect(dialog).toContainText('data.zip');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('No files yet.')).toBeVisible();
+  await pick();
+  await dialog.getByRole('button', { name: 'Upload anyway' }).click();
+  await expect(page.getByRole('cell', { name: 'data.zip' })).toBeVisible();
+  await page.getByRole('button', { name: 'Rename' }).click();
+  await expect(dialog.getByLabel('New file name')).toBeFocused();
+  await dialog.getByLabel('New file name').fill('renamed.zip');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('cell', { name: 'renamed.zip' })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDelete();
+  await expect(page.getByText('No files yet.')).toBeVisible();
+  // Going back closes a question that belongs to the page left behind.
+  await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Re-encrypt with new keys' }).click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+
+  // New credentials.
+  await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Generate new credentials' }).click();
+  await dialog.getByRole('button', { name: 'Generate new credentials' }).click();
+  await expect(page.getByText('PIN', { exact: true }).first()).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // An option, and the survey link.
+  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  const link = () => page.getByRole('link', { name: /See the survey as your students do/ }).getAttribute('href');
+  const before = await link();
+  await page.locator('summary', { hasText: 'Sent the' }).click();
+  await page.getByRole('button', { name: 'New survey link' }).click();
+  await dialog.getByRole('button', { name: 'New survey link' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await link()).not.toBe(before);
   expect(errors).toEqual([]);
 });
 

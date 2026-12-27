@@ -22,6 +22,7 @@ No more hand-converting priorities into MATWA's number format.
 - **Protected surveys:**
   - Students need the full **survey link** (it carries a key after `#k=`) and the **access code** to
     see and fill in a survey.
+  - Optionally, students can ask for a **random option** instead of ranking.
   - Each name can submit **once**; names are compared case- and whitespace-insensitively.
   - Results are **private**, **public**, or protected by a **separate code**.
 - **Protected survey creation:**
@@ -56,7 +57,7 @@ are never imported; they are always generated.
 ```json
 {
   "version": 1,
-  "survey": { "title": "Seminar topics", "minRank": 1, "maxRank": 3, "closesAt": "2027-01-31T23:59",
+  "survey": { "title": "Seminar topics", "minRank": 1, "maxRank": 3, "randomEnabled": true, "closesAt": "2027-01-31T23:59",
               "expiryDate": "2027-06-30", "timezone": "Europe/Berlin", "resultsMode": "code" },
   "defaults": { "capacity": 2, "visibility": "both" },
   "options": [
@@ -82,8 +83,12 @@ person per row: the name, then the choices in order, as project titles or number
 the encoding (UTF-8 or Windows-1252) are detected. Headers such as `Name;Kommentar;1. Wahl;2. Wahl` or
 `First name;Last name;Choice 1`, including the app's own export, are recognised, and the columns can be adjusted. A
 preview flags missing names, duplicate rows, names that already have a submission (skip or overwrite) and unknown
-project titles, which you can map to a project or ignore once for all rows. Imported submissions are locked and marked
-as entered by you. The import is a single request (`POST /api/admin/:slug/submissions/bulk`) and is all-or-nothing.
+project titles, which you can map to a project or ignore once for all rows. An empty cell before a later choice is kept as
+an empty rank, with a note in the preview; a column that is blank in every row is ignored unless its header names a choice.
+Imported submissions are locked and marked as entered by you. The import is a single request (`POST /api/admin/:slug/submissions/bulk`) and is all-or-nothing.
+
+A random entry (see below) is exported with `Random option` / `Zufallsplatz` as the only choice, and the import reads it
+back.
 
 **Export**, built in the browser from the decrypted data:
 
@@ -97,6 +102,26 @@ as entered by you. The import is a single request (`POST /api/admin/:slug/submis
 
 CSV cells that start with `=`, `+`, `-` or `@` are prefixed with `'`, so spreadsheets do not run them as formulas.
 
+## Students without preferences
+
+Students who did not submit can still get a place. A **random entry** is an answer without choices: its owner gets one of
+the places left after the matching, drawn at random.
+
+- **Students** can pick *I want a random option* instead of ranking, as long as the survey accepts answers. The teacher
+  switches this on when creating the survey or in *Settings* (off by default).
+- **Teachers** can add random entries at any time, also after the deadline and whether or not the setting is on, with
+  *Collect answers → Add missing students*:
+  - **Enter names:** type or paste the missing names, one per line.
+  - **Compare with full list:** paste or upload the list of all students (one name per line, `Last, First`, or columns
+    from Excel/CSV). The dialog shows who has not answered. Upper and lower case, the order of the name parts, accents and
+    `ü`/`ue` do not matter. Answers that are not on the list are shown separately and can be matched to a missing student by
+    hand; similar names are suggested. A matched answer takes the name from the list.
+
+  Entries added this way are unlocked: as long as the survey accepts answers, students can still send their own answer,
+  which replaces the entry.
+
+  The list is compared in the browser and not saved. Only added and matched names are sent to the server.
+
 ## Demo survey
 
 The home page offers **Try the demo** (`/demo`): a filled-in example survey that opens straight in the teacher view,
@@ -109,8 +134,8 @@ attachments, a withdrawn option, survey files with each visibility, 28 answers (
 forms, two unlocked), and six allocations. The rankings are realistic (at most half of the class can get its first
 choice) and built so that MATWA's algorithms disagree without a clear winner: *Greedy* (recommended) gives the most
 first choices (14 of 28) but sends three students to their 4th choice, *Generous* sends nobody below a 3rd choice but
-gives only 12 first choices, *Cost-optimal* lies in between, the lottery-based *Stable* algorithms leave three students
-without a place, and a manual adjustment of the Greedy result moves two students by hand.
+gives only 12 first choices, *Cost-optimal* lies in between, the lottery-based *Stable* algorithms give three students
+a place they did not choose, and a manual adjustment of the Greedy result moves two students by hand.
 
 On the Allocate page, results are shown as *alternatives* named by what they optimise ("Most first choices", "Nobody
 far down their list", "Best on average", "Lottery order", "Adjusted by hand"), each with a one-line explanation; the
@@ -144,6 +169,13 @@ server. Student numbers are a seeded random permutation, which acts as a fair lo
 algorithm has to break ties. The lecturer ranks students in that lottery order. MATWA's *Stable*
 algorithms reject a bracketed tie, and the *1-sided* algorithms ignore lecturer preferences anyway.
 
+**Empty ranks:** if you remove a choice from an answer (*Collect answers*, open an answer, ✕), its rank stays empty and
+the other choices keep theirs; a second ✕ closes the gap. MATWA's format has no empty rank, so each gap is sent as a
+placeholder project whose only place is taken by a placeholder student. The app leaves both out of its results.
+The app remembers which options you removed: if the person gets none of their choices, they are not drawn into one of
+those. You can untick this per option in the same dialog. A new answer from the student, or an import that overwrites the
+answer, starts afresh.
+
 The dashboard leads the teacher through four numbered steps: **1 Options**, **2 Collect answers**,
 **3 Allocate**, **4 Publish** (plus Files and Settings).
 
@@ -152,9 +184,12 @@ In step **3 Allocate**:
 1. **Calculate allocation** builds the instance, asks MATWA which algorithms fit and runs all of them.
    If MATWA does not answer within about 15 seconds, the browser calculates the result itself (see below).
    A progress panel shows each step, how long MATWA may still take, and every variant's result as soon as it is ready.
-   This works while the survey is still open (an interim allocation). Each run is saved as a result;
-   the best one (fewest people without a place, then most first choices, …) is marked *Recommended*.
-2. When answers are added or changed afterwards, earlier results are kept but marked **Outdated**,
+   Then people who got none of their choices, and after them the random entries, are drawn into the places still free. This
+   happens in the browser with the seed of the calculation; MATWA never sees the random entries.
+   All of this works while the survey is still open (an interim allocation). Each run is saved as a result;
+   the best one (fewest people without a place, then fewest on an option they did not choose, then most first choices, …)
+   is marked *Recommended*.
+2. When answers (random entries included) are added or changed afterwards, earlier results are kept but marked **Outdated**,
    with the number of new or changed answers.
 3. **View list** shows a result by option (who is in each option) or by person. **Adjust** changes it
    by hand; this creates a new result and keeps the original.

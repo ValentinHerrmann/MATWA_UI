@@ -9,6 +9,10 @@ export type ProgressStatus = 'waiting' | 'running' | 'done' | 'failed' | 'skippe
 export interface Wait extends Attempt {
   since: number;
 }
+/** How many people got which choice; `random`: how many of the unranked asked for a random option. */
+export interface VariantResult extends RankProfile {
+  random: number;
+}
 interface Timed {
   status: ProgressStatus;
   startedAt: number | null;
@@ -23,7 +27,7 @@ export interface ProgressStep extends Timed {
 export interface ProgressVariant extends Timed {
   step: StepId;
   algorithm: string;
-  profile: RankProfile | null;
+  profile: VariantResult | null;
 }
 
 const timed = (status: ProgressStatus): Timed => ({ status, startedAt: status === 'running' ? Date.now() : null, endedAt: null, wait: null });
@@ -92,7 +96,7 @@ export class CalcProgress {
     if (v) Object.assign(v, timed('running'));
   }
 
-  endVariant(algorithm: string, profile: RankProfile | null) {
+  endVariant(algorithm: string, profile: VariantResult | null) {
     const v = this.#variant(algorithm);
     if (!v) return;
     v.profile = profile;

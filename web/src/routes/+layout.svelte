@@ -2,6 +2,7 @@
   import '../app.css';
   import { onMount, type Snippet } from 'svelte';
   import { i18n, initLocale, setLocale, t } from '$lib/i18n/index.svelte';
+  import AskDialog from '$components/AskDialog.svelte';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
 
   let { children }: { children: Snippet } = $props();
@@ -64,3 +65,4 @@
     </div>
   </footer>
 </div>
+<AskDialog />

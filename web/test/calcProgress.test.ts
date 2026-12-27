@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CalcProgress } from '../src/lib/calcProgress.svelte';
 
-const profile = { profile: [2, 1], matched: 3, unmatched: 0, unranked: 0, averageRank: 4 / 3 };
+const profile = { profile: [2, 1], matched: 3, unmatched: 0, unranked: 0, random: 0, averageRank: 4 / 3 };
 const statuses = (xs: { status: string }[]) => xs.map((x) => x.status);
 let p: CalcProgress;
 beforeEach(() => {

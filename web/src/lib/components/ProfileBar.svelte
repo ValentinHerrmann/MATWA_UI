@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '$lib/i18n/index.svelte';
-  let { profile, unmatched, unranked, total }: { profile: number[]; unmatched: number; unranked: number; total: number } = $props();
+  /** `random`: how many of the `unranked` asked for a random option, so they did not miss a choice. */
+  let { profile, unmatched, unranked, random = 0, total }: { profile: number[]; unmatched: number; unranked: number; random?: number; total: number } = $props();
   // Traffic-light scale in muted tones that sit with the petrol brand and paper background: green = good, red = no place.
   const colors = [
     'bg-[#2e7d57] dark:bg-[#3f9a6c]', // 1st choice
@@ -8,9 +9,12 @@
     'bg-[#e6c75c]', // 3rd
     'bg-[#e39a4f]', // 4th and later
   ];
+  // The counts of an outdated allocation are from when it was made; since then people may have switched to a random option.
+  const drawn = $derived(Math.min(random, unranked));
   const segments = $derived([
     ...profile.map((n, i) => ({ n, cls: colors[Math.min(i, colors.length - 1)]!, label: t('matching.choiceN', { n: i + 1 }) })),
-    { n: unranked, cls: 'bg-[#c96a3d]', label: t('matching.unranked') },
+    { n: drawn, cls: 'bg-[#8fa3ad]', label: t('subs.random') },
+    { n: unranked - drawn, cls: 'bg-[#c96a3d]', label: t('matching.unranked') },
     { n: unmatched, cls: 'bg-[#b8423a] dark:bg-[#c9544a]', label: t('matching.unmatched') },
   ].filter((s) => s.n > 0));
 </script>

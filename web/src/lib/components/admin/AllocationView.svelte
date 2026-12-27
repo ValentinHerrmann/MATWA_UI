@@ -44,7 +44,8 @@
       .filter((g) => !q || g.shown.length),
   );
 
-  const choice = (rank: number | null, assigned: boolean) => (!assigned ? '—' : rank === null ? t('alloc.notChosen') : t('matching.choiceN', { n: rank }));
+  const choice = (x: { rank: number | null; random: boolean }, assigned: boolean) =>
+    !assigned ? '—' : x.random ? t('alloc.random') : x.rank === null ? t('alloc.notChosen') : t('matching.choiceN', { n: x.rank });
 
   const stem = $derived(`${fileStem(title)}-${allocation.id}`);
   const exportItems = $derived([
@@ -93,7 +94,7 @@
                 <li class="flex justify-between gap-3 py-0.5">
                   <span class="min-w-0 break-anywhere">{p.name}</span>
                   {#if g.projectId !== null}
-                    <span class="shrink-0 text-xs tabular-nums {p.rank === 1 ? 'text-neutral-400' : p.rank === null ? 'text-amber-700 dark:text-amber-400' : 'text-neutral-500'}">{choice(p.rank, true)}</span>
+                    <span class="shrink-0 text-xs tabular-nums {p.rank === 1 || p.random ? 'text-neutral-400' : p.rank === null ? 'text-amber-700 dark:text-amber-400' : 'text-neutral-500'}">{choice(p, true)}</span>
                   {/if}
                 </li>
               {/each}
@@ -120,7 +121,7 @@
           <tr>
             <td class="py-1.5 pr-3 break-anywhere">{x.name}</td>
             <td class="py-1.5 pr-3 break-anywhere {x.project === null ? 'text-red-700 dark:text-red-400' : ''}">{x.project ?? t('alloc.withoutPlace')}</td>
-            <td class="py-1.5 text-neutral-600 dark:text-neutral-400">{choice(x.rank, x.project !== null)}</td>
+            <td class="py-1.5 text-neutral-600 dark:text-neutral-400">{choice(x, x.project !== null)}</td>
           </tr>
         {:else}
           <tr><td colspan="3" class="py-4 text-neutral-500">{t('subs.noMatch')}</td></tr>

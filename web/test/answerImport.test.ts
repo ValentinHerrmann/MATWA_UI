@@ -72,6 +72,22 @@ describe('answer import', () => {
   });
 });
 
+describe('random entries', () => {
+  const one = (cells: string[], o: Partial<BuildOptions> = {}) => buildRows([['A', ...cells]], guessColumns([['A', ...cells]]), opts(o))[0]!;
+  it('need the marker as the only choice', () => {
+    for (const m of ['Random option', 'zufallsplatz', 'RANDOM', 'Zufällig']) expect(one([m]), m).toMatchObject({ random: true, ranking: [], status: 'ok' });
+    expect(one(['Zufall'], { minRank: 2 })).toMatchObject({ random: true, status: 'ok' });
+    expect(one([''])).toMatchObject({ random: false, status: 'error', issues: [{ code: 'noChoices' }] });
+    expect(one(['Compilers', 'random'])).toMatchObject({ random: false, status: 'error', issues: [{ code: 'unknownProject', value: 'random' }] });
+  });
+  it('an option with that title wins', () => {
+    expect(one(['Random'], { projects: [{ id: 5, title: 'Random' }] })).toMatchObject({ random: false, ranking: [5] });
+  });
+  it('an option that only starts the same way does not', () => {
+    expect(one(['Random option'], { projects: [{ id: 5, title: 'Random options in finance' }] })).toMatchObject({ random: true, ranking: [], status: 'ok' });
+  });
+});
+
 describe('round trips and limits', () => {
   it('undoes the formula guard of our exports', async () => {
     const { toDelimited, optionsCsv } = await import('../src/lib/exporters');

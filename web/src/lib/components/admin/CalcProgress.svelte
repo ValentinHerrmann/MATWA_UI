@@ -88,7 +88,7 @@
                       {#if v.wait}{@render waiting(v.wait, t('alloc.live.atMost', { n: progress.secondsLeft(v.wait) }))}{/if}
                       {#if v.profile}
                         <div class="mt-1 max-w-xl">
-                          <ProfileBar profile={v.profile.profile} unmatched={v.profile.unmatched} unranked={v.profile.unranked} total={v.profile.matched + v.profile.unmatched} />
+                          <ProfileBar profile={v.profile.profile} unmatched={v.profile.unmatched} unranked={v.profile.unranked} random={v.profile.random} total={v.profile.matched + v.profile.unmatched} />
                         </div>
                       {/if}
                     </div>

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { countChoices, trimRanking, type ExclusionReason, type Ranking } from './matwa';
 import { isValidName } from './normalize';
 
 // ---------------------------------------------------------------------------------------------
@@ -83,11 +84,22 @@ export function isValidTimezone(tz: string): boolean {
 const timezone = z.string().min(1).max(64).refine(isValidTimezone, 'Invalid IANA timezone');
 
 export const nameSchema = z.string().max(400).refine(isValidName, 'Invalid name');
+/** An empty ranking is a random entry: the person gets one of the places left after the matching. */
 const ranking = z
   .array(id)
-  .min(1)
   .max(MAX_PROJECTS)
   .refine((r) => new Set(r).size === r.length, 'Duplicate project in ranking');
+/**
+ * The teacher can empty a rank (null) without moving the choices after it up. Gaps at the end are dropped, but a ranking
+ * of gaps only is an error: it must not turn into a random entry by accident.
+ */
+const adminRanking = z
+  .array(id.nullable())
+  .max(MAX_PROJECTS * 2) // gaps need room too: a full ranking whose first choice was removed and added again is longer
+  .refine((r) => countChoices(r) <= MAX_PROJECTS, 'Too many choices')
+  .refine((r) => r.length === 0 || countChoices(r) > 0, 'Only empty ranks')
+  .transform(trimRanking)
+  .refine((r) => new Set(r.filter((x) => x !== null)).size === countChoices(r), 'Duplicate project in ranking');
 const comment = z.string().max(MAX_COMMENT).nullable().optional();
 
 // ---------------------------------------------------------------------------------------------
@@ -107,6 +119,8 @@ const surveyCore = {
   minRank: z.number().int().min(1).max(MAX_PROJECTS),
   maxRank: z.number().int().min(1).max(MAX_PROJECTS),
   commentEnabled: z.boolean(),
+  /** Students may ask for a random option instead of ranking. Teachers can always add random entries. */
+  randomEnabled: z.boolean().default(false),
   closesAt: epochMs.nullable(),
   expiresAt: epochMs,
   timezone,
@@ -139,6 +153,7 @@ export const patchSurveySchema = z
     minRank: surveyCore.minRank.optional(),
     maxRank: surveyCore.maxRank.optional(),
     commentEnabled: z.boolean().optional(),
+    randomEnabled: z.boolean().optional(),
     closesAt: epochMs.nullable().optional(),
     expiresAt: epochMs.optional(),
     timezone: timezone.optional(),
@@ -176,17 +191,19 @@ export type StudentSubmissionInput = z.infer<typeof studentSubmissionSchema>;
 
 export const adminSubmissionCreateSchema = z.object({
   name: nameSchema,
-  ranking,
+  ranking: adminRanking,
   comment,
 });
 /** Bulk import of submissions (e.g. from a CSV); `onConflict` decides what happens to names that already exist. */
 export const MAX_BULK_SUBMISSIONS = 5000;
 export const adminSubmissionBulkSchema = z.object({
   items: z
-    .array(z.object({ name: nameSchema, ranking, comment }))
+    .array(z.object({ name: nameSchema, ranking: adminRanking, comment }))
     .min(1)
     .max(MAX_BULK_SUBMISSIONS),
   onConflict: z.enum(['skip', 'overwrite']).default('skip'),
+  /** false: students can still send their own answer, which replaces the entry. */
+  locked: z.boolean().default(true),
 });
 export type AdminSubmissionBulkInput = z.infer<typeof adminSubmissionBulkSchema>;
 export interface BulkSubmissionResultDto {
@@ -198,7 +215,9 @@ export interface BulkSubmissionResultDto {
 export const adminSubmissionPatchSchema = z
   .object({
     name: nameSchema.optional(),
-    ranking: ranking.optional(),
+    ranking: adminRanking.optional(),
+    /** Projects the teacher took out of the ranking. Ids that are ranked again are dropped. */
+    removed: z.array(id).max(MAX_PROJECTS).optional(),
     comment,
     locked: z.boolean().optional(),
   })
@@ -310,6 +329,7 @@ export interface AdminSurveyDto {
   minRank: number;
   maxRank: number;
   commentEnabled: boolean;
+  randomEnabled: boolean;
   closesAt: number | null;
   expiresAt: number;
   timezone: string;
@@ -342,12 +362,20 @@ export interface AdminSurveyDto {
 export interface SubmissionDto {
   id: number;
   name: string;
-  ranking: number[];
+  /** Project ids, best first; null is a rank the teacher emptied. Empty for a random entry, see isRandomEntry. */
+  ranking: Ranking;
+  /** Projects the teacher took out of the ranking: the random draw must not assign them to this person. */
+  removed: number[];
   comment: string | null;
   locked: boolean;
   source: 'student' | 'admin';
   createdAt: number;
   updatedAt: number;
+}
+
+/** The person ranked nothing and gets one of the places left after the matching (see fillRandomly). */
+export function isRandomEntry(s: Pick<SubmissionDto, 'ranking'>): boolean {
+  return s.ranking.length === 0;
 }
 
 export interface AllocationDto {
@@ -371,7 +399,10 @@ export interface InstanceDto {
   seed: string;
   studentMap: Record<number, number>;
   projectMap: Record<number, number>;
-  excluded: { submissionId: number; reason: string }[];
+  /** Placeholder projects and blocker students in `text`, numbered after the real ones; pass it to `parseMatching`. */
+  placeholders: number;
+  /** People who are not in the instance text; they are placed at random after the matching. */
+  excluded: { submissionId: number; reason: ExclusionReason }[];
   warnings: unknown[];
   totalCapacity: number;
 }
@@ -449,6 +480,8 @@ export interface StudentSurveyDto {
   minRank: number;
   maxRank: number;
   commentEnabled: boolean;
+  /** Students may send an empty ranking to get a random option. */
+  randomEnabled: boolean;
   projects: { id: number; title: string; descriptionMd: string; capacity: number; files: FileDto[] }[];
   files: FileDto[];
   /** The read-only demo survey: answers are not saved. */

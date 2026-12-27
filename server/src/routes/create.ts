@@ -109,11 +109,11 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
       while (deps.db.prepare('SELECT 1 FROM surveys WHERE slug = ?').get(slug)) slug = randomSlug();
       const info = deps.db
         .prepare(
-          `INSERT INTO surveys (slug, status, rev, pin_hash, results_mode, min_rank, max_rank, comment_enabled, closes_at,
+          `INSERT INTO surveys (slug, status, rev, pin_hash, results_mode, min_rank, max_rank, comment_enabled, random_enabled, closes_at,
              expires_at, timezone, created_ip_hmac, created_at, updated_at, kdf_salt, admin_wrap, ks_wrap_admin,
              kr_wrap_admin, secrets_enc, sub_public_key, sub_private_key_enc, content_enc, student_info_enc,
              results_info_enc, student_wrap, results_wrap)
-           VALUES (?, 'draft', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, 'draft', 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           slug,
@@ -122,6 +122,7 @@ export function registerCreateRoutes(app: Hono, deps: AppDeps): void {
           body.minRank,
           body.maxRank,
           body.commentEnabled ? 1 : 0,
+          body.randomEnabled ? 1 : 0,
           body.closesAt,
           body.expiresAt,
           body.timezone,

@@ -2,7 +2,7 @@
  * Reads student answers from CSV/TSV/text (a file or text pasted from a spreadsheet) and turns them into submissions.
  * Pure functions: the dialog shows the result as a preview, and only rows without errors are sent to the server.
  */
-import { cleanDisplayName, isValidName, MAX_COMMENT, normalizeName, parseCsv, unguardCell, type ProjectDto } from '@matwa/shared';
+import { cleanDisplayName, countChoices, isValidName, MAX_COMMENT, normalizeName, parseCsv, trimRanking, unguardCell, type ProjectDto, type Ranking } from '@matwa/shared';
 
 export type Separator = '\t' | ';' | ',';
 
@@ -79,6 +79,16 @@ export function guessColumns(rows: string[][]): ColumnMap {
   return { hasHeader: false, name: 0, firstName: -1, lastName: -1, comment: -1, choices: Array.from({ length: Math.max(0, width - 1) }, (_, i) => i + 1) };
 }
 
+/**
+ * The choice columns that count. A column that is blank in every row is a spare one and would push all choices down by a
+ * rank, unless its header says that it is a choice (as in our own export when nobody has, say, a 1st choice any more).
+ */
+export function usedChoices(rows: string[][], map: ColumnMap): number[] {
+  const body = map.hasHeader ? rows.slice(1) : rows;
+  const isChoice = (col: number) => map.hasHeader && choiceIndex((rows[0]?.[col] ?? '').trim().toLowerCase().replace(/\s+/g, ' ')) !== null;
+  return map.choices.filter((col) => isChoice(col) || body.some((r) => (r[col] ?? '').trim() !== ''));
+}
+
 export type Issue =
   | { code: 'noName' }
   | { code: 'badName' }
@@ -86,6 +96,7 @@ export type Issue =
   | { code: 'noChoices' }
   | { code: 'unknownProject'; value: string }
   | { code: 'repeated'; value: string }
+  | { code: 'gap' }
   | { code: 'duplicate'; line: number }
   | { code: 'exists' }
   | { code: 'tooFew'; min: number }
@@ -98,7 +109,10 @@ export interface AnswerRow {
   line: number;
   name: string;
   comment: string | null;
-  ranking: number[];
+  /** null: the cell was empty although a later choice is filled in, so the later one keeps its rank. */
+  ranking: Ranking;
+  /** A random entry: the only choice is the marker for a random option (see RANDOM_RE). */
+  random: boolean;
   issues: Issue[];
   /** error: not imported; skip: an existing name kept as it is; ok/warn: imported. */
   status: 'ok' | 'warn' | 'skip' | 'error';
@@ -106,6 +120,9 @@ export interface AnswerRow {
 
 /** Unknown cell value (normalised) → project id, or null to ignore that value. */
 export type Resolutions = Record<string, number | null>;
+
+/** What the exports write for a random entry (German and English), and close variants. */
+const RANDOM_RE = /^(zufall|zufallsplatz|zuf(ä|ae)llig|random|random (option|place))$/;
 
 export const cellKey = (v: string) => normalizeName(v);
 
@@ -139,6 +156,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
   const body = map.hasHeader ? rows.slice(1) : rows;
   const offset = map.hasHeader ? 2 : 1;
   const seen = new Map<string, number>();
+  const choices = usedChoices(rows, map);
   const minRank = Math.min(opts.minRank, opts.projects.length);
   return body.map((r, idx) => {
     const line = idx + offset;
@@ -149,10 +167,15 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
     if (!name) issues.push({ code: 'noName' });
     else if (!isValidName(name)) issues.push({ code: 'badName' });
     if (comment && comment.length > MAX_COMMENT) issues.push({ code: 'commentTooLong', max: MAX_COMMENT });
-    const ranking: number[] = [];
-    for (const col of map.choices) {
+    const found: Ranking = [];
+    const cells = choices.map((col) => (r[col] ?? '').trim()).filter(Boolean);
+    const random = cells.length === 1 && RANDOM_RE.test(cellKey(cells[0]!)) && !opts.projects.some((p) => cellKey(p.title) === cellKey(cells[0]!));
+    for (const col of random ? [] : choices) {
       const cell = (r[col] ?? '').trim();
-      if (!cell) continue;
+      if (!cell) {
+        found.push(null);
+        continue;
+      }
       const key = cellKey(cell);
       const resolved = opts.resolutions && key in opts.resolutions ? opts.resolutions[key] : undefined;
       const pid = resolved !== undefined ? resolved : matchProject(cell, opts.projects);
@@ -161,15 +184,18 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
         issues.push({ code: 'unknownProject', value: cell });
         continue;
       }
-      if (ranking.includes(pid)) {
+      if (found.includes(pid)) {
         issues.push({ code: 'repeated', value: cell });
         continue;
       }
-      ranking.push(pid);
+      found.push(pid);
     }
-    if (!ranking.length && !issues.some((i) => i.code === 'unknownProject')) issues.push({ code: 'noChoices' });
-    else if (ranking.length && ranking.length < minRank) issues.push({ code: 'tooFew', min: minRank });
-    if (ranking.length > opts.maxRank) issues.push({ code: 'tooMany', max: opts.maxRank });
+    const ranking = trimRanking(found);
+    const chosen = countChoices(ranking);
+    if (chosen < ranking.length) issues.push({ code: 'gap' });
+    if (!chosen && !random && !issues.some((i) => i.code === 'unknownProject')) issues.push({ code: 'noChoices' });
+    else if (chosen && chosen < minRank) issues.push({ code: 'tooFew', min: minRank });
+    if (chosen > opts.maxRank) issues.push({ code: 'tooMany', max: opts.maxRank });
     const norm = normalizeName(name);
     let exists = false;
     if (norm) {
@@ -190,7 +216,7 @@ export function buildRows(rows: string[][], map: ColumnMap, opts: BuildOptions):
         : issues.length
           ? 'warn'
           : 'ok';
-    return { line, name, comment, ranking, issues, status };
+    return { line, name, comment, ranking, random, issues, status };
   });
 }
 

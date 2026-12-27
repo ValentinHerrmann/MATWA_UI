@@ -11,6 +11,7 @@ import {
   MATWS_PROBLEM_CLASS,
   parseMatching,
   seededShuffle,
+  type Ranking,
 } from '@matwa/shared';
 
 const URL_BASE = process.env.MATWS_URL || MATWS_DEFAULT_URL;
@@ -34,25 +35,28 @@ async function post(path: string, body: unknown): Promise<any> {
   return res.json();
 }
 
-function scenario(nStudents: number, capacities: number[], seed: string) {
+function scenario(nStudents: number, capacities: number[], seed: string, gaps = false) {
   const projects = capacities.map((c, i) => ({ projectId: 100 + i, capacity: c }));
   const students = Array.from({ length: nStudents }, (_, i) => {
     const order = seededShuffle(projects.map((p) => p.projectId), `${seed}-${i}`);
-    return { submissionId: 1000 + i, ranking: order.slice(0, Math.max(1, (i % projects.length) + 1)) };
+    const ranking: Ranking = order.slice(0, Math.max(1, (i % projects.length) + 1));
+    if (gaps && ranking.length > 1) ranking[i % (ranking.length - 1)] = null;
+    return { submissionId: 1000 + i, ranking };
   });
   return { projects, students, built: buildInstance({ students, projects, seed }) };
 }
 
-const SCENARIOS: [string, number, number[]][] = [
+const SCENARIOS: [string, number, number[], boolean?][] = [
   ['fewer students than capacity', 5, [3, 3, 2]],
   ['more students than capacity', 9, [2, 1, 1]],
   ['capacity-1 projects', 6, [1, 1, 1, 1, 1, 1]],
   ['single student', 1, [1, 2]],
+  ['empty ranks', 7, [2, 1, 2, 1], true],
 ];
 
-describe.each(SCENARIOS)('MATWS live: %s', (_label, n, caps) => {
+describe.each(SCENARIOS)('MATWS live: %s', (_label, n, caps, gaps) => {
   it('accepts the instance and every algorithm returns a valid matching', { timeout: 240_000 }, async () => {
-    const { built, students, projects } = scenario(n, caps, `live-${n}-${caps.join('')}`);
+    const { built, students, projects } = scenario(n, caps, `live-${n}-${caps.join('')}`, gaps);
     const check = await post('check-file', { problemClass: MATWS_PROBLEM_CLASS, fileContents: encodeInstance(built.text) });
     expect(check.status, check.statusText).toBe('success');
     const algs = Object.keys(check.availableAlgs);
@@ -66,7 +70,7 @@ describe.each(SCENARIOS)('MATWS live: %s', (_label, n, caps) => {
         fileContents: [encodeInstance(built.text)],
       });
       const { text } = extractMatching(res);
-      const parsed = parseMatching(text, built.studentMap, built.projectMap);
+      const parsed = parseMatching(text, built.studentMap, built.projectMap, built.placeholders);
       expect(parsed.assigned.size + parsed.unmatched.length, alg).toBe(n);
       const load = new Map<number, number>();
       for (const [sid, pid] of parsed.assigned) {
