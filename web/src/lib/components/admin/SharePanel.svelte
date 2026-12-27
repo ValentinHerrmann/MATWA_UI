@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { AdminSurveyDto } from '@matwa/shared';
-  import { Action } from '$lib/action.svelte';
   import { api } from '$lib/api';
+  import { ask } from '$lib/ask.svelte';
   import { copyText } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
   import { resultsLink, studentLink } from '$lib/links';
@@ -12,13 +12,18 @@
   const origin = window.location.origin;
   const sLink = $derived(studentLink(origin, survey.slug, survey.studentLinkKey));
   const rLink = $derived(resultsLink(origin, survey.slug, survey.resultsLinkKey));
-  const act = new Action();
   let copied = $state(false);
   const rotateLink = (target: 'student' | 'results') => {
-    if (!confirm(t('overview.rotateConfirm'))) return;
-    act.run(async () => {
-      await api.post(`/api/admin/${survey.slug}/links/rotate`, { target });
-      await reload();
+    const label = target === 'student' ? t('overview.rotateStudent') : t('overview.rotateResults');
+    void ask({
+      title: label,
+      text: t('overview.rotateConfirm'),
+      action: label,
+      danger: true,
+      run: async () => {
+        await api.post(`/api/admin/${survey.slug}/links/rotate`, { target });
+        await reload();
+      },
     });
   };
 
@@ -52,11 +57,10 @@
     <a class="link" href={which === 'survey' ? sLink : rLink} target="_blank" rel="noopener">{which === 'survey' ? t('collect.preview') : t('overview.viewResults')} ↗</a>
   </div>
   <p class="hint">{t('overview.linksHint')}</p>
-  {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
   <details class="text-sm">
     <summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('share.leaked')}</summary>
     <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('share.leakedHint')}</p>
-    <button class="btn-secondary btn-sm mt-2" disabled={act.busy || survey.demo} onclick={() => rotateLink(which === 'survey' ? 'student' : 'results')}>
+    <button class="btn-secondary btn-sm mt-2" disabled={survey.demo} onclick={() => rotateLink(which === 'survey' ? 'student' : 'results')}>
       {which === 'survey' ? t('overview.rotateStudent') : t('overview.rotateResults')}
     </button>
   </details>

@@ -407,6 +407,104 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
   errors.length = 0; // the aborted request
   await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Publish', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Unpublish' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Unpublish' }).click();
+  await expect(page.getByText('Nothing is published yet.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('asks in the page, not with browser pop-ups, before deleting and renaming', async ({ page, browser }) => {
+  const errors = watchConsole(page);
+  // A browser that suppresses pop-ups answers "no" to all of them without showing anything.
+  await page.addInitScript(() => {
+    window.confirm = () => false;
+    window.prompt = () => null;
+  });
+  await page.route(MATWS, (route) => route.abort());
+  await surveyToAllocate(page, browser, 'Pop-ups');
+  const dialog = page.getByRole('dialog');
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  const confirmDelete = () => dialog.last().getByRole('button', { name: 'Delete', exact: true }).click();
+
+  // A result: cancelling keeps it, an error stays in the dialog, and the second try deletes it.
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click({ timeout: 30_000 });
+  const results = page.getByTestId('alloc-origin');
+  await expect(results).toHaveCount(3);
+  const deleteFirst = () => page.getByRole('button', { name: 'Delete', exact: true }).first().click();
+  await deleteFirst();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  await deleteFirst();
+  await page.route('**/allocations/*', (route) => route.abort(), { times: 1 });
+  await confirmDelete();
+  await expect(dialog.getByRole('alert')).toContainText('Cannot reach the server');
+  await expect(results).toHaveCount(3);
+  await confirmDelete();
+  await expect(dialog).toBeHidden();
+  await expect(results).toHaveCount(2);
+
+  // An answer: the question opens on top of the edit dialog.
+  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await page.getByRole('button', { name: 'Stud Two' }).click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toHaveCount(2);
+  await shot(page, 'admin-confirm');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDelete();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Stud Two' })).toHaveCount(0);
+  // Several answers at once.
+  await page.getByLabel('Select all shown').check();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toContainText('Permanently delete 2 answers?');
+  await confirmDelete();
+  await expect(page.getByRole('button', { name: 'Stud One' })).toHaveCount(0);
+
+  // Files: the upload warning, renaming and deleting.
+  await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Files' }).click();
+  const pick = () => page.getByLabel('Upload files').locator('input[type=file]').setInputFiles({ name: 'data.zip', mimeType: 'application/zip', buffer: Buffer.from('x') });
+  await pick();
+  await expect(dialog).toContainText('data.zip');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('No files yet.')).toBeVisible();
+  await pick();
+  await dialog.getByRole('button', { name: 'Upload anyway' }).click();
+  await expect(page.getByRole('cell', { name: 'data.zip' })).toBeVisible();
+  await page.getByRole('button', { name: 'Rename' }).click();
+  await expect(dialog.getByLabel('New file name')).toBeFocused();
+  await dialog.getByLabel('New file name').fill('renamed.zip');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('cell', { name: 'renamed.zip' })).toBeVisible();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await confirmDelete();
+  await expect(page.getByText('No files yet.')).toBeVisible();
+  // Going back closes a question that belongs to the page left behind.
+  await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Re-encrypt with new keys' }).click();
+  await expect(dialog).toBeVisible();
+  await page.goBack();
+  await expect(dialog).toBeHidden();
+
+  // New credentials.
+  await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Generate new credentials' }).click();
+  await dialog.getByRole('button', { name: 'Generate new credentials' }).click();
+  await expect(page.getByText('PIN', { exact: true }).first()).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  // An option, and the survey link.
+  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  const link = () => page.getByRole('link', { name: /See the survey as your students do/ }).getAttribute('href');
+  const before = await link();
+  await page.locator('summary', { hasText: 'Sent the' }).click();
+  await page.getByRole('button', { name: 'New survey link' }).click();
+  await dialog.getByRole('button', { name: 'New survey link' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await link()).not.toBe(before);
   expect(errors).toEqual([]);
 });
 

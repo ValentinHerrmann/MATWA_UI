@@ -3,6 +3,7 @@
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
+  import { ask } from '$lib/ask.svelte';
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { isLocalAlgorithm, LOCAL_ALGORITHMS, type LocalAlgorithm } from '$lib/localSolver';
   import { SolverLoadError, startSolver } from '$lib/solverClient';
@@ -268,10 +269,9 @@
 
   // ------------------------------------------------------------------ actions
   const main = new Action();
-  const act = (fn: () => Promise<unknown>) => main.run(async () => { await fn(); await data.reloadAll(); }, reasonMessage('transition'));
 
-  // Publishing asks in the page itself: browsers can suppress confirm(), and the button would then do nothing. Errors
-  // show up in the dialog as well, where they cannot be scrolled out of view.
+  // Publishing asks in the page itself: see $lib/ask.svelte. This is a dialog of its own because its text
+  // follows the state of the survey, which can change while it is open.
   const pub = new Action();
   let pubOpen = $state(false);
   let toPublish = $state<AllocationDto | null>(null);
@@ -295,7 +295,16 @@
     goto('publish');
   }
   function remove(a: AllocationDto) {
-    if (confirm(t('matching.confirmDelete'))) act(() => api.del(`/api/admin/${survey.slug}/allocations/${a.id}`));
+    void ask({
+      title: nameOf(a),
+      text: t('matching.confirmDelete'),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/allocations/${a.id}`);
+        await data.reloadAll().catch(() => {}); // it is deleted: a failed reload is no reason to try again
+      },
+    });
   }
 
   let detail = $state<AllocationDto | null>(null);
@@ -518,7 +527,7 @@
   {/if}
 </Modal>
 
-<Modal bind:open={pubOpen} title={surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}>
+<Modal bind:open={pubOpen} title={surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')} compact>
   {#if toPublish}<p>{t(surveyOpen ? 'alloc.confirmClosePublish' : 'alloc.confirmPublish', { name: nameOf(toPublish) })}</p>{/if}
   {#if pub.error}<p class="alert-error mt-3" role="alert">{pub.error}</p>{/if}
   {#snippet footer()}

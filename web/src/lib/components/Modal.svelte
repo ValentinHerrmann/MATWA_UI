@@ -6,7 +6,8 @@
     children,
     footer,
     wide = false,
-  }: { open?: boolean; title: string; children: Snippet; footer?: Snippet; wide?: boolean } = $props();
+    compact = false,
+  }: { open?: boolean; title: string; children: Snippet; footer?: Snippet; wide?: boolean; compact?: boolean } = $props();
   let dialog: HTMLDialogElement | undefined = $state();
   $effect(() => {
     if (!dialog) return;
@@ -17,12 +18,12 @@
 
 <!--
   Phones: a full-screen sheet, so long forms and lists get the whole screen and the action buttons stay in reach.
-  From `sm` up: a centred dialog. Header and footer stay put; only the body scrolls.
+  With `compact` (short questions) and from `sm` up: a centred dialog, as high as its content. Header and footer stay put; only the body scrolls.
 -->
 <dialog
   bind:this={dialog}
   onclose={() => (open = false)}
-  class="m-0 h-[100dvh] max-h-[100dvh] w-full max-w-full overscroll-contain bg-white p-0 text-neutral-800 shadow-lg backdrop:bg-neutral-900/50 open:flex open:flex-col sm:m-auto sm:h-auto sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:rounded-md {wide ? 'sm:max-w-5xl' : 'sm:max-w-lg'} dark:bg-neutral-900 dark:text-neutral-200"
+  class="{compact ? 'm-auto h-fit max-h-[90dvh] w-[calc(100%-2rem)] max-w-full rounded-md' : 'm-0 h-[100dvh] max-h-[100dvh] w-full max-w-full'} overscroll-contain bg-white p-0 text-neutral-800 shadow-lg backdrop:bg-neutral-900/50 open:flex open:flex-col sm:m-auto sm:h-fit sm:max-h-[90dvh] sm:w-[calc(100%-2rem)] sm:rounded-md {wide ? 'sm:max-w-5xl' : 'sm:max-w-lg'} dark:bg-neutral-900 dark:text-neutral-200"
 >
   {#if open}
     <div class="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200 py-2 pr-2 pl-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:py-3 sm:pr-3 sm:pl-5 dark:border-neutral-800">

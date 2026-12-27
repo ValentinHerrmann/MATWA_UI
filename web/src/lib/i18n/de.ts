@@ -234,6 +234,7 @@ export const de = {
   'files.warnSize': 'Die Datei ist größer als {size}.',
   'files.warnTotal': 'Die Umfrage überschreitet damit {size} an Dateien.',
   'files.confirmUpload': 'Trotzdem hochladen?',
+  'files.uploadAnyway': 'Trotzdem hochladen',
   'files.tooLarge': 'Zu groß (max. {size}).',
   'files.confirmDelete': '„{name}“ wirklich löschen?',
   'files.rename': 'Neuer Dateiname',

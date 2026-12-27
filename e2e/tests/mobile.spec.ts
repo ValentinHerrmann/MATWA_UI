@@ -108,4 +108,14 @@ test('@mobile the dialog for missing students fits a phone screen', async ({ pag
   expect(await overflowing(page), 'list').toEqual([]);
   await page.screenshot({ path: resolve(import.meta.dirname, '../screenshots/mobile-missing-students.png') });
   await expect(dialog.getByRole('button', { name: /^Add 2/ })).toBeInViewport({ ratio: 1 });
+
+  // A question on top of the edit dialog.
+  await dialog.getByRole('button', { name: /^Add 2/ }).click();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await page.getByRole('button', { name: /^Maximiliane/ }).first().click();
+  await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog).toHaveCount(2);
+  expect(await overflowing(page), 'question').toEqual([]);
+  await page.screenshot({ path: resolve(import.meta.dirname, '../screenshots/mobile-confirm.png') });
+  await expect(dialog.last().getByRole('button', { name: 'Delete', exact: true })).toBeInViewport({ ratio: 1 });
 });

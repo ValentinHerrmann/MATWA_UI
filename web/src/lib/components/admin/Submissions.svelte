@@ -3,6 +3,7 @@
   import { Action } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
+  import { ask } from '$lib/ask.svelte';
   import { answersTable, answersText, demandStats, demandTable, fileStem, mimeOf, toDelimited, type TableFormat } from '$lib/exporters';
   import { downloadText, formatDate, runPool } from '$lib/format';
   import { i18n, t } from '$lib/i18n/index.svelte';
@@ -98,7 +99,7 @@
   async function bulk(kind: 'lock' | 'unlock' | 'delete') {
     const ids = picked.map((s) => s.id);
     if (!ids.length) return;
-    if (kind === 'delete' && !confirm(t('subs.confirmBulkDelete', { n: ids.length }))) return;
+    if (kind === 'delete' && !(await ask({ title: t('common.delete'), text: t('subs.confirmBulkDelete', { n: ids.length }), action: t('common.delete'), danger: true }))) return;
     await act.run(async () => {
       try {
         await runPool(
@@ -141,9 +142,19 @@
     if (ok) editOpen = false;
   }
   async function removeOne() {
-    if (editing.id === null || !confirm(t('subs.confirmDelete', { name: editing.name }))) return;
     const id = editing.id;
-    if (await act.run(async () => { await api.del(`/api/admin/${survey.slug}/submissions/${id}`); await refresh(); })) editOpen = false;
+    if (id === null) return;
+    const deleted = await ask({
+      title: t('common.delete'),
+      text: t('subs.confirmDelete', { name: editing.name }),
+      action: t('common.delete'),
+      danger: true,
+      run: async () => {
+        await api.del(`/api/admin/${survey.slug}/submissions/${id}`);
+        await refresh().catch(() => {});
+      },
+    });
+    if (deleted) editOpen = false;
   }
 
   function exportAs(format: TableFormat | 'txt', onlySelected: boolean) {

@@ -236,6 +236,7 @@ export const en: Record<keyof typeof de, string> = {
   'files.warnSize': 'The file is larger than {size}.',
   'files.warnTotal': 'This takes the survey over {size} of files.',
   'files.confirmUpload': 'Upload anyway?',
+  'files.uploadAnyway': 'Upload anyway',
   'files.tooLarge': 'Too large (max. {size}).',
   'files.confirmDelete': 'Really delete “{name}”?',
   'files.rename': 'New file name',
