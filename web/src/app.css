@@ -5,8 +5,7 @@
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --font-serif: 'Source Serif 4', 'Source Serif Pro', Charter, 'Bitstream Charter', Cambria, Georgia, 'Times New Roman', serif;
-  /* Petrol / navy: sober institutional accent. */
+  /* The one accent colour: main buttons, links and the current step. */
   --color-brand-50: #f0f5f8;
   --color-brand-100: #dbe7ee;
   --color-brand-200: #b8cfdc;
@@ -25,7 +24,7 @@
     color-scheme: light;
     /* Slightly larger than the browser default: easier to read for everyone, without per-element overrides. */
     font-size: 106.25%;
-    @apply bg-[#f5f4f0] text-neutral-800 antialiased dark:bg-neutral-950 dark:text-neutral-200;
+    @apply bg-white text-neutral-800 antialiased dark:bg-neutral-950 dark:text-neutral-200;
   }
   html.dark {
     color-scheme: dark;
@@ -33,9 +32,6 @@
   h1, h2, h3 {
     overflow-wrap: anywhere;
     hyphens: auto;
-  }
-  h1, h2 {
-    @apply font-serif tracking-normal;
   }
   /* Phones: no sideways page scrolling caused by a single stray element. */
   body {
@@ -84,17 +80,50 @@
   @apply cursor-pointer text-sm font-medium text-brand-700 underline decoration-brand-300 underline-offset-4 hover:decoration-brand-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline dark:text-brand-300 dark:decoration-brand-700 dark:hover:decoration-brand-300;
 }
 
-/* A plain page section: heading with a rule underneath, no box around it. */
-@utility section-head {
-  @apply mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b border-neutral-300 pb-2 dark:border-neutral-700;
+/* A form with its content on the left and a side panel with the rules; what follows in the DOM goes below the content. */
+@utility form-split {
+  @apply grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr];
 }
 
-@utility section-title {
-  @apply font-serif text-xl font-semibold text-neutral-900 dark:text-white;
+@utility form-side {
+  @apply min-w-0 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1;
+}
+
+/* Heading row of a page section, with an optional action or figure on the right. */
+@utility section-head {
+  @apply mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1;
 }
 
 /*
- * White sheet for lists and tables: rows separated by lines, not by boxes.
+ * Type steps: page title (one per page) > section title > body > hint. Neighbouring steps differ by at least a quarter,
+ * so the order of importance shows without boxes or lines.
+ */
+@utility page-title {
+  @apply text-2xl leading-tight font-semibold text-neutral-900 sm:text-3xl sm:leading-tight sm:hyphens-manual dark:text-white;
+}
+
+@utility section-title {
+  @apply text-xl font-semibold text-neutral-900 dark:text-white;
+}
+
+/*
+ * Surfaces: the page itself is for the work at hand; tinted areas hold what frames it. `tint` is the band with the
+ * survey's name and steps, `panel` a side area (rules, sharing, how it works) with its smaller title.
+ */
+@utility tint {
+  @apply bg-brand-50 dark:bg-neutral-900;
+}
+
+@utility panel {
+  @apply rounded-md bg-brand-50 p-4 sm:p-5 dark:bg-neutral-900;
+}
+
+@utility panel-title {
+  @apply font-semibold text-neutral-900 dark:text-white;
+}
+
+/*
+ * Bordered box for lists and tables: rows separated by lines, not by boxes.
  * `relative`: absolutely positioned children (e.g. `sr-only` header labels) stay inside a scrolling sheet
  * instead of widening the whole page on phones.
  */
@@ -115,7 +144,7 @@
 }
 
 @utility hint {
-  @apply mt-1 text-xs text-neutral-500 dark:text-neutral-400;
+  @apply mt-1 text-xs text-neutral-600 dark:text-neutral-400;
 }
 
 /*
@@ -125,6 +154,12 @@
 @utility px-safe {
   padding-left: max(var(--pad-x, 0.75rem), env(safe-area-inset-left));
   padding-right: max(var(--pad-x, 0.75rem), env(safe-area-inset-right));
+}
+
+/* Reaches over the side padding of `main` to the edges of the window; pair with `px-safe`, which reads the same `--pad-x`. */
+@utility bleed {
+  margin-left: calc(-1 * max(var(--pad-x, 0.75rem), env(safe-area-inset-left)));
+  margin-right: calc(-1 * max(var(--pad-x, 0.75rem), env(safe-area-inset-right)));
 }
 
 /* Long words and URLs (titles, German compounds) break instead of pushing the layout wider than a phone. */
@@ -143,23 +178,23 @@
 }
 
 @utility alert {
-  @apply rounded-sm border border-l-4 px-4 py-3 text-sm;
+  @apply rounded border px-4 py-3 text-sm;
 }
 
 @utility alert-error {
-  @apply alert border-red-200 border-l-red-700 bg-red-50 text-red-900 dark:border-red-900 dark:border-l-red-500 dark:bg-red-950/40 dark:text-red-200;
+  @apply alert border-red-300 bg-red-50 text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200;
 }
 
 @utility alert-warn {
-  @apply alert border-amber-200 border-l-amber-600 bg-amber-50 text-amber-950 dark:border-amber-900 dark:border-l-amber-500 dark:bg-amber-950/30 dark:text-amber-200;
+  @apply alert border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200;
 }
 
 @utility alert-info {
-  @apply alert border-brand-200 border-l-brand-700 bg-brand-50 text-brand-950 dark:border-brand-900 dark:border-l-brand-400 dark:bg-brand-950/40 dark:text-brand-100;
+  @apply alert border-neutral-200 bg-neutral-50 text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200;
 }
 
 @utility alert-success {
-  @apply alert border-emerald-200 border-l-emerald-700 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:border-l-emerald-500 dark:bg-emerald-950/30 dark:text-emerald-200;
+  @apply alert border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200;
 }
 
 /*
@@ -174,7 +209,7 @@
 }
 
 @utility prose-md {
-  @apply border border-neutral-200 bg-white font-serif text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100;
+  @apply border border-neutral-200 bg-white text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100;
   padding: clamp(1rem, 9.5cqi, 20mm);
   font-size: 11pt;
   line-height: 1.55;
@@ -187,7 +222,7 @@
   .prose-md h1 { @apply mt-6 mb-3 text-[18pt] leading-tight font-semibold; }
   .prose-md h2 { @apply mt-5 mb-2 text-[14pt] leading-snug font-semibold; }
   .prose-md h3 { @apply mt-4 mb-1 text-[12pt] font-semibold; }
-  .prose-md p { @apply my-[0.6em]; text-align: justify; hyphens: auto; }
+  .prose-md p { @apply my-[0.6em]; }
   .prose-md ul { @apply my-[0.6em] list-disc pl-6; }
   .prose-md ol { @apply my-[0.6em] list-decimal pl-6; }
   .prose-md li { @apply my-[0.2em]; }
@@ -195,7 +230,7 @@
   .prose-md code { @apply rounded-sm bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-neutral-800; }
   .prose-md pre { @apply my-3 overflow-x-auto rounded-sm border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-800; }
   .prose-md pre code { @apply bg-transparent p-0; }
-  .prose-md blockquote { @apply my-3 border-l-2 border-neutral-400 pl-4 text-neutral-600 italic dark:border-neutral-600 dark:text-neutral-400; }
+  .prose-md blockquote { @apply my-3 border-l-2 border-neutral-400 pl-4 text-neutral-600 dark:border-neutral-600 dark:text-neutral-400; }
   .prose-md hr { @apply my-6 border-neutral-300 dark:border-neutral-700; }
   .prose-md .md-table { @apply my-3 max-w-full overflow-x-auto; }
   .prose-md table { @apply w-full border-collapse text-left text-[10pt]; }

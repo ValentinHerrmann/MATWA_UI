@@ -11,6 +11,7 @@
   import { surveyFormFrom, surveyPayload } from '$lib/surveyForm';
   import { adminLink } from '$lib/links';
   import CopyField from '../CopyField.svelte';
+  import StepIntro from './StepIntro.svelte';
   import Modal from '../Modal.svelte';
   import SurveyFields from '../SurveyFields.svelte';
 
@@ -101,11 +102,11 @@
   }
 </script>
 
-<div class="max-w-3xl space-y-10">
-  {#if survey.demo}<p class="alert-info">{t('demo.settingsReadonly')}</p>{/if}
+<div class="space-y-12">
+  <StepIntro headline={t('admin.tab.settings')} text={survey.demo ? t('demo.settingsReadonly') : ''} />
   <form class="space-y-10" onsubmit={save}>
     <!-- The demo survey shows its settings, but they cannot be changed. -->
-    <fieldset class="contents" disabled={survey.demo}>
+    <fieldset class="form-split" disabled={survey.demo}>
       <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={images.upload} />
     </fieldset>
     {#if !survey.demo}
@@ -118,8 +119,9 @@
     {/if}
   </form>
 
-  <section class="space-y-3">
-    <div class="section-head"><h2 class="section-title">{t('settings.credentials')}</h2></div>
+  <section class="grid gap-x-12 gap-y-3 border-t border-neutral-200 pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] dark:border-neutral-800">
+    <h3 class="section-title">{t('settings.credentials')}</h3>
+    <div class="max-w-prose space-y-3">
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rotateHint')}</p>
     {#if rotated}
       <CopyField label={t('create.adminLink')} value={rotatedLink} secret />
@@ -139,12 +141,15 @@
       {#if survey.keysFromUpgrade}<p class="alert-warn">{t('overview.keysFromUpgrade')}</p>{/if}
       <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rekey}>{t('settings.rekey')}</button>
     {/if}
+    </div>
   </section>
 
-  <section class="space-y-3">
-    <div class="section-head !border-red-300 dark:!border-red-900"><h2 class="section-title !text-red-700 dark:!text-red-400">{t('settings.danger')}</h2></div>
+  <section class="grid gap-x-12 gap-y-3 border-t border-neutral-200 pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] dark:border-neutral-800">
+    <h3 class="section-title">{t('settings.delete')}</h3>
+    <div class="space-y-3">
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.deleteHint')}</p>
     <button class="btn-danger" disabled={survey.demo} onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
+    </div>
   </section>
 </div>
 

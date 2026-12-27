@@ -83,9 +83,9 @@
           <div class="flex items-baseline justify-between gap-3 border-b border-neutral-300 pb-1 dark:border-neutral-700">
             <h4 class="min-w-0 font-semibold break-anywhere {g.projectId === null ? 'text-red-700 dark:text-red-400' : 'text-neutral-900 dark:text-white'}">{g.title ?? t('alloc.withoutPlace')}</h4>
             {#if g.capacity !== null}
-              <span class="shrink-0 text-sm tabular-nums {over ? 'font-semibold text-red-700 dark:text-red-400' : 'text-neutral-500'}">{t('alloc.places', { n: g.people.length, max: g.capacity })}</span>
+              <span class="shrink-0 text-sm tabular-nums {over ? 'font-semibold text-red-700 dark:text-red-400' : 'text-neutral-600 dark:text-neutral-400'}">{t('alloc.places', { n: g.people.length, max: g.capacity })}</span>
             {:else}
-              <span class="shrink-0 text-sm text-neutral-500 tabular-nums">{g.people.length}</span>
+              <span class="shrink-0 text-sm text-neutral-600 dark:text-neutral-400 tabular-nums">{g.people.length}</span>
             {/if}
           </div>
           {#if g.shown.length}
@@ -94,22 +94,22 @@
                 <li class="flex justify-between gap-3 py-0.5">
                   <span class="min-w-0 break-anywhere">{p.name}</span>
                   {#if g.projectId !== null}
-                    <span class="shrink-0 text-xs tabular-nums {p.rank === 1 || p.random ? 'text-neutral-400' : p.rank === null ? 'text-amber-700 dark:text-amber-400' : 'text-neutral-500'}">{choice(p, true)}</span>
+                    <span class="shrink-0 text-xs tabular-nums {p.rank === 1 || p.random ? 'text-neutral-600 dark:text-neutral-400' : p.rank === null ? 'text-amber-700 dark:text-amber-400' : 'text-neutral-600 dark:text-neutral-400'}">{choice(p, true)}</span>
                   {/if}
                 </li>
               {/each}
             </ol>
           {:else}
-            <p class="mt-1 text-sm text-neutral-500 italic">{t('results.noStudents')}</p>
+            <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{t('results.noStudents')}</p>
           {/if}
         </li>
       {:else}
-        <li class="text-sm text-neutral-500">{t('subs.noMatch')}</li>
+        <li class="text-sm text-neutral-600 dark:text-neutral-400">{t('subs.noMatch')}</li>
       {/each}
     </ul>
   {:else}
     <table class="w-full text-left text-sm">
-      <thead class="border-b border-neutral-300 text-xs text-neutral-500 dark:border-neutral-700">
+      <thead class="border-b border-neutral-300 text-xs text-neutral-600 dark:text-neutral-400 dark:border-neutral-700">
         <tr>
           <th class="py-1.5 pr-3 font-medium"><button class="hover:underline" onclick={() => (sort = 'name')}>{t('student.name')}{sort === 'name' ? ' ↑' : ''}</button></th>
           <th class="py-1.5 pr-3 font-medium"><button class="hover:underline" onclick={() => (sort = 'option')}>{t('matching.project')}{sort === 'option' ? ' ↑' : ''}</button></th>
@@ -124,7 +124,7 @@
             <td class="py-1.5 text-neutral-600 dark:text-neutral-400">{choice(x, x.project !== null)}</td>
           </tr>
         {:else}
-          <tr><td colspan="3" class="py-4 text-neutral-500">{t('subs.noMatch')}</td></tr>
+          <tr><td colspan="3" class="py-4 text-neutral-600 dark:text-neutral-400">{t('subs.noMatch')}</td></tr>
         {/each}
       </tbody>
     </table>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { t } from '$lib/i18n/index.svelte';
   let {
     open = $bindable(false),
     title,
@@ -31,7 +32,7 @@
   {#if open}
     <div class="flex shrink-0 items-center justify-between gap-3 border-b border-neutral-200 py-2 pr-2 pl-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:py-3 sm:pr-3 sm:pl-5 dark:border-neutral-800">
       <h2 class="min-w-0 text-base font-semibold break-anywhere">{title}</h2>
-      <button class="btn-ghost h-10 w-10 shrink-0 p-0 sm:h-8 sm:w-8" aria-label="Close" onclick={() => (open = false)}>✕</button>
+      <button class="btn-ghost h-10 w-10 shrink-0 p-0 sm:h-8 sm:w-8" aria-label={t('common.close')} onclick={() => (open = false)}>✕</button>
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">{@render children()}</div>
     {#if footer}

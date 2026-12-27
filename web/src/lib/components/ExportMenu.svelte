@@ -55,7 +55,7 @@
     {#each items as i, k (k)}
       <button type="button" role="menuitem" class="block w-full px-3 py-2.5 text-left sm:py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800" onclick={() => pick(i)}>
         {i.label}
-        {#if i.hint}<span class="block text-xs text-neutral-500">{i.hint}</span>{/if}
+        {#if i.hint}<span class="block text-xs text-neutral-600 dark:text-neutral-400">{i.hint}</span>{/if}
       </button>
     {/each}
   </div>

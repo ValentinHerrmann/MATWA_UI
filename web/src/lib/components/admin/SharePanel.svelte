@@ -7,8 +7,11 @@
   import { resultsLink, studentLink } from '$lib/links';
   import CopyField from '../CopyField.svelte';
 
-  /** The links for students: `survey` = where they answer, `results` = where they see the allocation. */
-  let { survey, reload, which = 'survey' }: { survey: AdminSurveyDto; reload: () => Promise<void>; which?: 'survey' | 'results' } = $props();
+  /**
+   * The links for students: `survey` = where they answer, `results` = where they see the allocation. `due`: sending the
+   * link is the next thing to do, so its button is the main one of the page.
+   */
+  let { survey, reload, which = 'survey', due = false }: { survey: AdminSurveyDto; reload: () => Promise<void>; which?: 'survey' | 'results'; due?: boolean } = $props();
   const origin = window.location.origin;
   const sLink = $derived(studentLink(origin, survey.slug, survey.studentLinkKey));
   const rLink = $derived(resultsLink(origin, survey.slug, survey.resultsLinkKey));
@@ -48,13 +51,15 @@
       <CopyField label={t('create.studentLink')} value={sLink} />
       <CopyField label={t('field.accessCode')} value={survey.accessCode} />
     {:else}
-      <CopyField label={t('create.resultsLink')} value={rLink} hint={t(`resultsMode.${survey.resultsMode}.hint`)} />
+      <CopyField label={t('create.resultsLink')} value={rLink} hint={survey.resultsMode === 'code' ? '' : t(`resultsMode.${survey.resultsMode}.hint`)} />
       {#if survey.resultsMode === 'code' && survey.resultsCode}<CopyField label={t('field.resultsCode')} value={survey.resultsCode} />{/if}
     {/if}
   </div>
   <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-    <button class="btn-secondary" onclick={copyInvitation}>{copied ? t('common.copied') : t('share.copyInvitation')}</button>
-    <a class="link" href={which === 'survey' ? sLink : rLink} target="_blank" rel="noopener">{which === 'survey' ? t('collect.preview') : t('overview.viewResults')} ↗</a>
+    <button class={due ? 'btn-primary' : 'btn-secondary'} onclick={copyInvitation}>{copied ? t('common.copied') : t('share.copyInvitation')}</button>
+    <!-- Once published, the page's main button already leads to the results. -->
+    {#if which === 'survey'}<a class="link" href={sLink} target="_blank" rel="noopener">{t('collect.preview')} ↗</a>
+    {:else if survey.status !== 'published'}<a class="link" href={rLink} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>{/if}
   </div>
   <p class="hint">{t('overview.linksHint')}</p>
   <details class="text-sm">

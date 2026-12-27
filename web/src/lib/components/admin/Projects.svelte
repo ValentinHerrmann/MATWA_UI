@@ -5,8 +5,9 @@
   import { ask } from '$lib/ask.svelte';
   import { api, ApiError, uploadFile } from '$lib/api';
   import { ImageSession } from '$lib/imageSession';
+  import { plainText } from '$lib/markdown';
   import { withoutEmbedded } from '$lib/markdownImages';
-  import { t, tError } from '$lib/i18n/index.svelte';
+  import { t, tCount, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
   import { fileStem, optionsCsv, surveyManifest } from '$lib/exporters';
   import { downloadText, formatBytes } from '$lib/format';
@@ -201,7 +202,6 @@
   }
 
   /** One line of the description as plain text, without Markdown images. */
-  const excerpt = (md: string) => md.replace(/!\[[^\]\n]*\]\([^)\s]*\)/g, '').replace(/\s+/g, ' ').trim();
   const fileCount = (p: ProjectDto) => withoutEmbedded(survey.files.filter((f) => f.projectId === p.id), p.descriptionMd).length;
   const totalCapacity = $derived(survey.projects.filter((p) => !p.withdrawn).reduce((a, p) => a + p.capacity, 0));
   function setCapacity(p: ProjectDto, input: HTMLInputElement) {
@@ -220,10 +220,10 @@
 </script>
 
 <div class="space-y-8">
-  <StepIntro kicker={t('steps.stepN', { n: 1 })} title={t('steps.options')} text={t('options.intro')}>
+  <StepIntro headline={active ? `${tCount('options', active)}, ${tCount('places', totalCapacity)}` : t('options.headNone')} text={t('options.intro')}>
     {#snippet actions()}
       {#if active && survey.effectiveState === 'draft'}
-        <button class="btn-primary btn-lg" onclick={() => goto('collect')}>{t('options.next')} →</button>
+        <button class="btn-primary btn-lg" onclick={() => goto('collect')}>{t('options.next')}</button>
       {/if}
       {#if !ro}<button class="link" disabled={act.busy} onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
       {#if survey.projects.length}<ExportMenu items={exportItems} size="sm" align="left" />{/if}
@@ -241,14 +241,10 @@
   {/if}
 
   <section>
-    <div class="section-head">
-      <h3 class="section-title">{t('options.listTitle')} <span class="font-sans text-base font-normal text-neutral-500">({active})</span></h3>
-      <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('projects.totalCapacity', { n: totalCapacity })}</p>
-    </div>
     <!-- Phones: each option is a stacked block (number | title | places, then attachments and actions below). -->
     <div class="sheet scroll-x">
       <table class="w-full text-left max-sm:block">
-        <thead class="border-b border-neutral-200 text-xs text-neutral-500 max-sm:hidden dark:border-neutral-800">
+        <thead class="border-b border-neutral-200 text-xs text-neutral-600 dark:text-neutral-400 max-sm:hidden dark:border-neutral-800">
           <tr>
             <th class="w-10 px-3 py-2 font-medium">#</th>
             <th class="px-3 py-2 font-medium">{t('field.projectTitle')}</th>
@@ -259,25 +255,26 @@
         </thead>
         <tbody class="rows max-sm:block">
           {#each survey.projects as p, idx (p.id)}
-            <tr class="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start max-sm:py-1 {p.withdrawn ? 'text-neutral-400 dark:text-neutral-500' : ''}">
+            {@const excerpt = plainText(p.descriptionMd)}
+            <tr class="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start max-sm:py-1 {p.withdrawn ? 'text-neutral-600 dark:text-neutral-400' : ''}">
               <td class="px-3 py-2 align-top max-sm:row-span-2 max-sm:pr-1">
                 <div class="flex items-center gap-0.5 text-sm">
-                  <span class="w-5 text-neutral-400 tabular-nums">{idx + 1}</span>
+                  <span class="w-5 text-neutral-600 dark:text-neutral-400 tabular-nums">{idx + 1}</span>
                   {#if !ro}
                   <span class="flex flex-col max-sm:gap-1">
-                    <button class="px-1 text-[10px] leading-3 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 max-sm:dark:border-neutral-700 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
-                    <button class="px-1 text-[10px] leading-3 text-neutral-400 hover:text-neutral-900 disabled:opacity-30 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 dark:hover:text-white max-sm:dark:border-neutral-700" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+                    <button class="px-1 text-[10px] leading-3 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 max-sm:dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
+                    <button class="px-1 text-[10px] leading-3 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 disabled:opacity-30 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 dark:hover:text-white max-sm:dark:border-neutral-700" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
                   </span>
                   {/if}
                 </div>
               </td>
               <td class="max-w-md px-3 py-2 max-sm:min-w-0 max-sm:px-1">
                 <button class="text-left font-medium break-anywhere hyphens-auto text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
-                {#if p.withdrawn}<span class="ml-2 badge bg-neutral-200 text-neutral-600 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
-                {#if excerpt(p.descriptionMd)}<p class="line-clamp-1 text-sm text-neutral-500">{excerpt(p.descriptionMd)}</p>{/if}
+                {#if p.withdrawn}<span class="ml-2 badge bg-neutral-200 text-neutral-700 dark:text-neutral-300 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
+                {#if excerpt}<p class="line-clamp-1 text-sm text-neutral-600 dark:text-neutral-400">{excerpt}</p>{/if}
               </td>
               <td class="px-3 py-2 max-sm:pl-1">
-                <span class="block text-[11px] text-neutral-500 sm:hidden" aria-hidden="true">{t('field.capacity')}</span>
+                <span class="block text-xs text-neutral-600 dark:text-neutral-400 sm:hidden" aria-hidden="true">{t('field.capacity')}</span>
                 <input
                   type="number"
                   min="1"
@@ -290,7 +287,7 @@
                 />
               </td>
               <td class="px-3 py-2 text-sm max-sm:col-start-2 max-sm:px-1 max-sm:py-0.5 {ro && !fileCount(p) ? 'max-sm:hidden' : ''}">
-                {#if fileCount(p) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p) ? t('projects.files', { n: fileCount(p) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-400 max-sm:hidden">–</span>{/if}
+                {#if fileCount(p) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p) ? t('projects.files', { n: fileCount(p) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-600 dark:text-neutral-400 max-sm:hidden">–</span>{/if}
               </td>
               <td class="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:px-1 max-sm:pt-1 max-sm:pb-2">
                 <div class="flex flex-wrap justify-end gap-x-4 gap-y-1 max-sm:justify-start">
@@ -311,7 +308,7 @@
           {/each}
           {#if !ro}
           <tr class="bg-neutral-50/70 max-sm:flex max-sm:items-start dark:bg-neutral-950/40">
-            <td class="px-3 py-2 text-neutral-400 max-sm:pt-4">{survey.projects.length + 1}</td>
+            <td class="px-3 py-2 text-neutral-600 dark:text-neutral-400 max-sm:pt-4">{survey.projects.length + 1}</td>
             <td class="px-3 py-2 max-sm:min-w-0 max-sm:flex-1 max-sm:pl-0" colspan="4">
               <form class="flex flex-wrap items-center gap-2" onsubmit={quickAdd}>
                 <input bind:this={quickInput} class="input min-w-0 flex-1 basis-full sm:min-w-48 sm:basis-auto" bind:value={quickTitle} maxlength="200" placeholder={t('options.newPlaceholder')} aria-label={t('field.projectTitle')} />
@@ -325,7 +322,7 @@
         </tbody>
       </table>
     </div>
-    <p class="hint flex items-center gap-1.5">{t('projects.intro')} <InfoTip label={t('help.withdraw')} text={t('help.withdrawText')} /></p>
+    {#if !ro}<p class="hint mt-2 flex items-center gap-1.5">{t('projects.intro')} <InfoTip label={t('help.withdraw')} text={t('help.withdrawText')} /></p>{/if}
   </section>
 </div>
 
@@ -348,7 +345,7 @@
       <!-- Stays mounted during preview so running uploads still land in the text. -->
       <div class:hidden={preview}>
         <MarkdownTextarea id="pd" class="input min-h-40 font-mono" bind:value={editing.descriptionMd} bind:busy={uploading} upload={images.upload} />
-        <p class="hint">{t('field.markdownHint')} {t('field.markdownImageHint')}</p>
+        {#if !ro}<p class="hint">{t('field.markdownImageHint')}</p>{/if}
       </div>
     </div>
     <div>
@@ -360,7 +357,7 @@
           <ul class="rows mb-2 border-y border-neutral-200 text-sm dark:border-neutral-800">
             {#each editFiles as f (f.uuid)}
               <li class="flex items-center justify-between gap-3 py-1.5">
-                <span class="truncate">{f.filename} <span class="text-neutral-500">· {formatBytes(f.size)}</span></span>
+                <span class="truncate">{f.filename} <span class="text-neutral-600 dark:text-neutral-400">· {formatBytes(f.size)}</span></span>
                 {#if !ro}<button class="link !text-red-700 dark:!text-red-400" disabled={attach.busy} onclick={() => removeAttachment(f)}>{t('common.remove')}</button>{/if}
               </li>
             {/each}
@@ -370,7 +367,7 @@
           <button type="button" class="btn-secondary btn-sm" disabled={attach.busy} onclick={() => attachInput?.click()}>+ {t('options.addAttachment')}</button>
           {#if attachProgress}<span class="ml-2 text-sm" role="status">{attachProgress}</span>{/if}
           <p class="hint">{t('options.attachHint')}</p>
-        {:else if !editFiles.length}<p class="text-sm text-neutral-500">–</p>{/if}
+        {:else if !editFiles.length}<p class="text-sm text-neutral-600 dark:text-neutral-400">–</p>{/if}
       {/if}
       <input bind:this={attachInput} type="file" multiple class="hidden" onchange={addAttachments} aria-label={t('options.addAttachment')} />
       {#if attach.error}<p class="alert-error mt-2">{attach.error}</p>{/if}

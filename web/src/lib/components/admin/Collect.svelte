@@ -2,9 +2,7 @@
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api } from '$lib/api';
-  import { formatDate } from '$lib/format';
-  import { i18n, t } from '$lib/i18n/index.svelte';
-  import { studentLink } from '$lib/links';
+  import { t, tCount } from '$lib/i18n/index.svelte';
   import SharePanel from './SharePanel.svelte';
   import StepIntro from './StepIntro.svelte';
   import Submissions from './Submissions.svelte';
@@ -24,26 +22,26 @@
       await data.reloadAll();
     }, reasonMessage('transition'));
 
+  const headline = $derived(n ? tCount('answers', n) : state === 'draft' ? t('collect.headDraft') : t('collect.headNone'));
   const text = $derived(
     state === 'draft'
       ? options.length
         ? t('collect.draft')
         : t('collect.draftNoOptions')
       : state === 'open'
-        ? t('collect.open', { n })
+        ? t('collect.open')
         : state === 'deadline_passed'
-          ? t('collect.deadline', { n })
-          : t('collect.closed', { n }),
+          ? t('collect.deadline')
+          : t('collect.closed'),
   );
 </script>
 
-<div class="space-y-10">
-  <StepIntro kicker={t('steps.stepN', { n: 2 })} title={t('steps.collect')} {text}>
+<div class="space-y-12">
+  <StepIntro {headline} {text}>
     {#snippet actions()}
       {#if state === 'draft'}
         {#if options.length}
           <button class="btn-primary btn-lg" disabled={act.busy} onclick={() => transition('open')}>{t('overview.open')}</button>
-          <a class="link" href={studentLink(window.location.origin, survey.slug, survey.studentLinkKey)} target="_blank" rel="noopener">{t('collect.preview')} ↗</a>
         {:else}
           <button class="btn-primary btn-lg" onclick={() => goto('options')}>{t('next.addProjects')}</button>
         {/if}
@@ -55,23 +53,18 @@
         {#if state === 'closed'}<button class="link" disabled={act.busy} onclick={() => transition('open')}>{t('overview.reopen')}</button>{/if}
       {/if}
     {/snippet}
-    {#if survey.closesAt && (state === 'open' || state === 'draft')}
-      <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{t('collect.deadlineAt', { date: formatDate(survey.closesAt, i18n.locale, survey.timezone) })}</p>
-    {/if}
   </StepIntro>
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
-  <section>
-    <div class="section-head">
-      <h3 class="section-title">{t('collect.shareTitle')}</h3>
-    </div>
-    <p class="mb-4 text-neutral-700 dark:text-neutral-300">{state === 'draft' ? t('collect.shareDraft') : t('collect.shareHint')}</p>
-    <SharePanel {survey} reload={data.reloadSurvey} />
+  <section class="panel space-y-3">
+    <h3 class="panel-title">{t('collect.shareTitle')}</h3>
+    {#if state === 'draft'}<p class="max-w-prose text-sm">{t('collect.shareDraft')}</p>{/if}
+    <SharePanel {survey} reload={data.reloadSurvey} due={state === 'open' && !n} />
   </section>
 
   <section>
     <div class="section-head">
-      <h3 class="section-title">{t('collect.answersTitle')} <span class="font-sans text-base font-normal text-neutral-500">({n})</span></h3>
+      <h3 class="section-title">{t('collect.answersTitle')}</h3>
     </div>
     {#if n > capacity && capacity > 0}<p class="alert-warn mb-4">{t('overview.capacityWarning', { n: n - capacity })}</p>{/if}
     <Submissions {data} />

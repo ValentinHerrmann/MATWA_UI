@@ -118,16 +118,16 @@
 <svelte:head><title>{survey?.title ?? info?.title ?? t('app.name')}</title></svelte:head>
 
 {#if notFound}
-  <div class="card mx-auto max-w-lg text-center">
-    <h1 class="text-lg font-semibold">{t('student.notFound')}</h1>
-    <p class="mt-2 text-sm text-neutral-500">{t('student.notFoundHint')}</p>
+  <div class="mx-auto max-w-lg">
+    <h1 class="text-xl font-semibold">{t('student.notFound')}</h1>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.notFoundHint')}</p>
   </div>
 {:else if !info}
-  <p class="text-center text-neutral-500">{t('common.loading')}</p>
+  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
 {:else if !survey && info.linkStatus === 'invalid' && !info.unlocked}
-  <div class="card mx-auto max-w-lg text-center">
-    <h1 class="text-lg font-semibold">{t('student.linkInvalid')}</h1>
-    <p class="mt-2 text-sm text-neutral-500">{t('student.linkInvalidHint')}</p>
+  <div class="mx-auto max-w-lg">
+    <h1 class="text-xl font-semibold">{t('student.linkInvalid')}</h1>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.linkInvalidHint')}</p>
   </div>
 {:else if !survey}
   {#if info.demo}<div class="mx-auto mb-6 max-w-3xl"><DemoBanner view="student" accessCode={info.demo.accessCode} /></div>{/if}
@@ -148,30 +148,30 @@
     </div>
     <div class="card">
       <h2 class="font-semibold">{survey.title}</h2>
-      <p class="text-sm text-neutral-500">{t('student.receiptAt', { date: formatDate(receipt.submittedAt, i18n.locale) })}</p>
+      <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('student.receiptAt', { date: formatDate(receipt.submittedAt, i18n.locale) })}</p>
       <ol class="mt-3 space-y-1">
         {#each receipt.ranking as r, i (r.id)}
-          <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span><span class="min-w-0 break-anywhere">{r.title}</span></li>
+          <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 tabular-nums">{i + 1}.</span><span class="min-w-0 break-anywhere">{r.title}</span></li>
         {/each}
       </ol>
       {#if !receipt.ranking.length}<p class="mt-3 text-sm">{t('student.randomChosen')}</p>{/if}
-      {#if receipt.comment}<p class="mt-3 text-sm text-neutral-600 italic">„{receipt.comment}“</p>{/if}
+      {#if receipt.comment}<p class="mt-3 text-sm whitespace-pre-line text-neutral-600 dark:text-neutral-400">{t('export.col.comment')}: {receipt.comment}</p>{/if}
       <button class="btn-secondary no-print mt-4" onclick={() => window.print()}>{t('student.print')}</button>
       {#if survey.demo}<button class="btn-ghost no-print mt-4 ml-2" onclick={() => (receipt = null)}>{t('demo.again')}</button>{/if}
     </div>
   </div>
 {:else}
-  <div class="space-y-6">
+  <div class="space-y-8">
     {#if survey.demo}<DemoBanner view="student" />{/if}
     <header class="space-y-2">
       <div class="flex flex-wrap items-center gap-3">
-        <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{survey.title}</h1>
+        <h1 class="page-title">{survey.title}</h1>
         <StateBadge state={survey.effectiveState} />
       </div>
       {#if survey.closesAt}
         <p class="text-sm text-neutral-600 dark:text-neutral-400">
           {t('student.deadline')}: <strong>{formatDate(survey.closesAt, i18n.locale)}</strong>
-          {#if tz !== survey.timezone}<span class="text-neutral-500"> ({formatDate(survey.closesAt, i18n.locale, survey.timezone)} {survey.timezone})</span>{/if}
+          {#if tz !== survey.timezone}<span class="text-neutral-600 dark:text-neutral-400"> ({formatDate(survey.closesAt, i18n.locale, survey.timezone)} {survey.timezone})</span>{/if}
         </p>
       {/if}
     </header>
@@ -179,7 +179,7 @@
     {#if survey.descriptionMd || surveyFiles.length}
       <section class="grid items-start gap-6 xl:grid-cols-[minmax(0,210mm)_minmax(0,1fr)]">
         {#if survey.descriptionMd}<Markdown source={survey.descriptionMd} />{/if}
-        {#if surveyFiles.length}<div class="card"><FileList files={surveyFiles} /></div>{/if}
+        {#if surveyFiles.length}<FileList files={surveyFiles} />{/if}
       </section>
     {/if}
 
@@ -190,30 +190,30 @@
         {:else}{t('student.closed')}{/if}
       </div>
     {:else}
-      <section class="card space-y-5">
+      <!-- Above: what to read. This tinted area: what to fill in. -->
+      <section class="panel space-y-10 max-sm:bleed max-sm:rounded-none max-sm:px-safe max-sm:py-6 lg:p-8">
         <div>
-          <h2 class="text-lg font-semibold">1. {t('student.step1')}</h2>
-          <label class="label mt-3" for="name">{t('student.name')}</label>
+          <label class="label" for="name">{t('student.name')}</label>
           <input id="name" class="input max-w-md" bind:value={name} maxlength="100" autocomplete="name" required />
           <p class="hint">{t('student.nameHint')}</p>
         </div>
         <div>
-          <h2 class="text-lg font-semibold">2. {t('student.step2')}</h2>
+          <h2 class="section-title">{t('student.step2')}</h2>
           {#if survey.randomEnabled}
             <fieldset class="my-3">
               <legend class="sr-only">{t('student.step2')}</legend>
-              <div class="grid gap-2 sm:grid-cols-2">
+              <div class="space-y-2">
                 {#each [false, true] as r (r)}
-                  <label class="flex cursor-pointer items-start gap-2 rounded border bg-white p-3 text-sm dark:bg-neutral-900 {random === r ? 'border-brand-700 dark:border-brand-400' : 'border-neutral-200 dark:border-neutral-800'}">
-                    <input type="radio" name="mode" value={r} bind:group={random} class="mt-0.5" />
-                    <span><span class="font-medium">{r ? t('student.modeRandom') : t('student.modeRank')}</span><br /><span class="text-xs text-neutral-500">{r ? t('student.modeRandomHint') : t('student.modeRankHint')}</span></span>
+                  <label class="flex items-start gap-2 text-sm">
+                    <input type="radio" name="mode" value={r} bind:group={random} class="mt-1" />
+                    <span>{r ? t('student.modeRandom') : t('student.modeRank')}{#if r}<span class="block text-xs text-neutral-600 dark:text-neutral-400">{t('student.modeRandomHint')}</span>{/if}</span>
                   </label>
                 {/each}
               </div>
             </fieldset>
           {/if}
           {#if !random}
-            <p class="mb-4 text-sm text-neutral-600 dark:text-neutral-400">
+            <p class="mt-1 mb-4 text-sm text-neutral-600 dark:text-neutral-400">
               {survey.minRank === survey.maxRank
                 ? t('student.rankExact', { n: survey.minRank })
                 : t('student.rankRange', { min: survey.minRank, max: survey.maxRank })}
@@ -228,13 +228,13 @@
             <textarea id="comment" class="input" rows="3" maxlength="2000" bind:value={comment}></textarea>
           </div>
         {/if}
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 pt-4 dark:border-neutral-800">
-          <p class="max-w-prose text-xs text-neutral-500">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-brand-200 pt-5 dark:border-neutral-800">
+          <p class="max-w-prose text-xs text-neutral-600 dark:text-neutral-400">
             {t('student.draftSaved')}
             {t('legal.studentHint')}
             <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a>
           </p>
-          <button class="btn-primary px-6 py-2.5 max-sm:w-full" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
+          <button class="btn-primary btn-lg max-sm:w-full" disabled={!canSubmit} onclick={() => (confirmOpen = true)}>{t('student.review')}</button>
         </div>
       </section>
     {/if}
@@ -244,7 +244,7 @@
     <p class="text-sm">{t('student.confirmName')}: <strong>{name}</strong></p>
     <ol class="mt-3 space-y-1">
       {#each sent as id, i (id)}
-        <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 font-semibold text-brand-700 dark:text-brand-300">{i + 1}.</span><span class="min-w-0 break-anywhere">{titleOf(id)}</span></li>
+        <li class="flex gap-3 text-sm"><span class="w-6 shrink-0 tabular-nums">{i + 1}.</span><span class="min-w-0 break-anywhere">{titleOf(id)}</span></li>
       {/each}
     </ol>
     {#if random}<p class="mt-3 text-sm">{t('student.randomChosen')}</p>{/if}

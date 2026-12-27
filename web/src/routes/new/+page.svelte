@@ -305,8 +305,8 @@
 {#if created}
   <div class="mx-auto max-w-3xl space-y-8">
     <div>
-      <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{t('create.doneTitle')}</h1>
-      <p class="mt-1 text-neutral-700 dark:text-neutral-300">{t('create.doneText')}</p>
+      <h1 class="page-title">{t('create.doneTitle')}</h1>
+      <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('create.doneText')}</p>
     </div>
     {#if uploadStatus}<p class="text-sm" role="status">{uploadStatus}</p>{/if}
     {#if imagesFailed.length}
@@ -321,7 +321,7 @@
         <ul class="mt-1 list-disc pl-5 text-sm">{#each uploadFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
       </div>
     {/if}
-    <section class="space-y-4 rounded-md border-2 border-amber-500 bg-white p-4 sm:p-6 dark:bg-neutral-900">
+    <section class="card space-y-4">
       <h2 class="section-title flex items-center gap-2">{t('create.forYou')} <InfoTip label={t('help.adminLink')} text={t('help.adminLinkText')} /></h2>
       <p class="text-neutral-800 dark:text-neutral-200">{t('create.saveWarning')}</p>
       <button class="btn-primary btn-lg" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
@@ -334,9 +334,9 @@
         </div>
       </details>
     </section>
-    <section class="space-y-3">
-      <div class="section-head"><h2 class="section-title">{t('create.forStudents')}</h2></div>
-      <p class="text-neutral-700 dark:text-neutral-300">{t('create.forStudentsHint')}</p>
+    <section class="panel space-y-3">
+      <h2 class="panel-title">{t('create.forStudents')}</h2>
+      <p class="text-sm">{t('create.forStudentsHint')}</p>
       <div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <CopyField label={t('create.studentLink')} value={studentLink} />
         <CopyField label={t('field.accessCode')} value={f.accessCode} />
@@ -344,35 +344,36 @@
         {#if f.resultsMode === 'code'}<CopyField label={t('field.resultsCode')} value={f.resultsCode} />{/if}
       </div>
     </section>
-    <div class="space-y-3 border-t border-neutral-300 pt-6 dark:border-neutral-700">
+    <div class="space-y-3">
       <label class="flex items-center gap-2">
         <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
         {t('create.confirmSaved')}
       </label>
-      <button class="btn-primary btn-lg" disabled={!saved || finishing} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')} →</button>
+      <button class="btn-primary btn-lg" disabled={!saved || finishing} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')}</button>
     </div>
   </div>
 {:else}
-  <form class="mx-auto max-w-3xl space-y-10" onsubmit={submit} novalidate>
+  <form class="mx-auto max-w-6xl space-y-8" onsubmit={submit} novalidate>
     <div>
-      <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{t('create.title')}</h1>
-      <p class="mt-1 text-neutral-600 dark:text-neutral-400">{t('create.subtitle')}</p>
+      <h1 class="page-title">{t('create.title')}</h1>
+      <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('create.subtitle')}</p>
       {#if config?.demo}<p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{t('create.demoHint')} <a class="link" href="/demo">{t('create.demoLink')}</a></p>{/if}
     </div>
 
-    <SurveyFields bind:f mode="create" {projectCount} invalid={has} upload={holdImage} bind:busy={imageBusy.survey}>
+    <div class="form-split">
+    <SurveyFields bind:f mode="create" invalid={has} upload={holdImage} bind:busy={imageBusy.survey}>
       {#snippet afterBasics()}
       <section class="space-y-3">
         <div class="section-head">
           <h2 class="section-title">{t('create.projects')}</h2>
           {#if config}<button type="button" class="link" onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
         </div>
-        <p class="text-neutral-700 dark:text-neutral-300">{t('create.optionsIntro')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></p>
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('create.optionsIntro')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></p>
         <ol class="sheet rows">
           {#each projects as p, i (p.key)}
             <li class="px-3 py-3 sm:px-4">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span class="w-6 text-right font-serif text-lg font-semibold text-neutral-400 tabular-nums" aria-hidden="true">{i + 1}</span>
+                <span class="w-6 text-right text-sm text-neutral-600 dark:text-neutral-400 tabular-nums" aria-hidden="true">{i + 1}</span>
                 <input
                   class="input min-w-0 flex-1 sm:min-w-48"
                   placeholder={t('create.optionPlaceholder', { n: i + 1 })}
@@ -380,18 +381,18 @@
                   maxlength="200"
                   aria-label={t('field.projectTitle')}
                 />
-                <label class="flex items-center gap-2 text-sm text-neutral-600 max-sm:order-last max-sm:pl-9 dark:text-neutral-400">
+                <label class="flex items-center gap-2 text-sm text-neutral-600 max-sm:order-last max-sm:w-full max-sm:pl-9 dark:text-neutral-400">
                   {t('field.capacity')}
                   <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
                 </label>
-                <button type="button" class="btn-ghost btn-sm text-neutral-400 hover:text-red-700" onclick={() => removeRow(i)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
+                <button type="button" class="btn-ghost btn-sm text-neutral-600 dark:text-neutral-400 hover:text-red-700" onclick={() => removeRow(i)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
               </div>
               <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 pl-9">
                 {#if !p.showDescription}
                   <button type="button" class="link" onclick={() => (p.showDescription = true)}>+ {t('create.addDescription')}</button>
                 {/if}
                 <button type="button" class="link" onclick={() => pickAttachments(i)}>+ {t('options.addAttachment')}</button>
-                {#if p.showDescription}<span class="flex items-center gap-1.5 text-sm text-neutral-500">Markdown <InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>{/if}
+                {#if p.showDescription}<span class="flex items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-400">Markdown <InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>{/if}
               </div>
               {#if p.showDescription}
                 <MarkdownTextarea
@@ -409,7 +410,7 @@
                   {#each p.files as file, k (k)}
                     <li class="flex items-center gap-2">
                       <span class="min-w-0 truncate text-neutral-700 dark:text-neutral-300">{file.name}</span>
-                      <span class="text-neutral-500">· {formatBytes(file.data.byteLength)}</span>
+                      <span class="text-neutral-600 dark:text-neutral-400">· {formatBytes(file.data.byteLength)}</span>
                       <button type="button" class="link !text-red-700 dark:!text-red-400" onclick={() => (p.files = p.files!.filter((_, x) => x !== k))}>{t('common.remove')}</button>
                     </li>
                   {/each}
@@ -420,16 +421,13 @@
         </ol>
         <input bind:this={attachInput} type="file" multiple class="hidden" onchange={onAttach} aria-label={t('options.addAttachment')} />
         {#if attachWarning}<p class="alert-warn">{attachWarning}</p>{/if}
-        <div class="flex flex-wrap items-center gap-4">
-          <button type="button" class="btn-secondary" onclick={() => projects.push(emptyRow())}>+ {t('create.addProject')}</button>
-          <span class="text-sm text-neutral-500">{t('create.projectsLater')}</span>
-        </div>
+        <button type="button" class="btn-secondary" onclick={() => projects.push(emptyRow())}>+ {t('create.addProject')}</button>
         {#if pendingFiles}<p class="hint">{t('import.pendingFiles', { n: pendingFiles })}</p>{/if}
       </section>
       {/snippet}
     </SurveyFields>
 
-    <section class="space-y-4 border-t border-neutral-300 pt-6 dark:border-neutral-700">
+    <section class="space-y-4">
       {#if config?.creationKeyRequired}
         <div>
           <label class="label" for="ck">{t('field.creationKey')}</label>
@@ -442,8 +440,9 @@
       <button class="btn-primary btn-lg max-sm:w-full" disabled={busy || imagesBusy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
         {busy ? t('common.saving') : t('create.submit')}
       </button>
-      <p class="hint">{t('legal.createHint')} <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a></p>
+      <p class="hint"><a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.createHint')}</a></p>
     </section>
+    </div>
   </form>
 {/if}
 

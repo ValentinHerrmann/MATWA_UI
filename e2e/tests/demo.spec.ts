@@ -15,7 +15,7 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   await openHome(page);
   await page.getByTestId('home-demo').click();
   const banner = page.getByTestId('demo-banner');
-  await expect(banner).toContainText('Example survey – read-only');
+  await expect(banner).toContainText('Example survey, read-only');
   await expect(page.getByRole('heading', { name: /Project days – choose your workshop/ })).toBeVisible();
   // The token and PIN do not stay in the address bar.
   expect(page.url()).not.toContain('#t=');

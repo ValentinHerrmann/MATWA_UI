@@ -9,24 +9,21 @@
 </script>
 
 <aside
-  class="no-print flex flex-wrap items-center gap-x-6 gap-y-2 rounded-md border border-amber-300 border-l-4 border-l-amber-500 bg-amber-50 px-4 py-3 text-amber-950 dark:border-amber-900 dark:border-l-amber-500 dark:bg-amber-950/30 dark:text-amber-100"
+  class="alert-warn no-print flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2"
   aria-label={t('demo.badge')}
   data-testid="demo-banner"
 >
-  <div class="min-w-0 flex-1">
-    <p class="flex flex-wrap items-center gap-2 font-semibold">
-      <span class="badge bg-amber-500 text-white dark:bg-amber-600">{t('demo.badge')}</span>
-      {view === 'admin' ? t('demo.adminTitle') : t('demo.studentTitle')}
-    </p>
-    <p class="mt-1 text-sm">{view === 'admin' ? t('demo.adminText') : t('demo.studentText')}</p>
-    {#if accessCode}<p class="mt-1 text-sm">{t('demo.accessCode')}: <strong class="font-mono tracking-wider">{accessCode}</strong></p>{/if}
-  </div>
-  <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium">
+  <p class="min-w-0">
+    <strong class="font-semibold">{view === 'admin' ? t('demo.adminTitle') : t('demo.studentTitle')}.</strong>
+    {#if view === 'student'}{t('demo.studentText')}{/if}
+    {#if accessCode}{t('demo.accessCode')}: <span class="font-mono font-semibold">{accessCode}</span>{/if}
+  </p>
+  <p class="flex flex-wrap gap-x-5 gap-y-1 font-medium">
     {#if view === 'admin' && studentHref}
       <a class="underline underline-offset-4" href={studentHref} target="_blank" rel="noopener">{t('demo.toStudent')} ↗</a>
     {:else if view === 'student'}
       <a class="underline underline-offset-4" href="/demo">{t('demo.toAdmin')}</a>
     {/if}
-    <a class="btn-primary btn-sm no-underline" href="/new">{t('demo.createOwn')}</a>
-  </div>
+    <a class="underline underline-offset-4" href="/new">{t('demo.createOwn')}</a>
+  </p>
 </aside>

@@ -19,11 +19,11 @@
 </script>
 
 {#if subs.length === 0}
-  <p class="text-sm text-neutral-500">{t('demand.empty')}</p>
+  <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('demand.empty')}</p>
 {:else}
   <div class="scroll-x">
     <table class="w-full text-left text-sm">
-      <thead class="text-xs text-neutral-500">
+      <thead class="text-xs text-neutral-600 dark:text-neutral-400">
         <tr class="border-b border-neutral-200 dark:border-neutral-800">
           <th class="py-2 pr-3 font-medium"><button class="hover:underline" onclick={() => (sort = 'order')} aria-pressed={sort === 'order'}>{t('matching.project')}</button></th>
           <th class="px-2 py-2 text-right font-medium"><button class="hover:underline" onclick={() => (sort = 'ratio')} aria-pressed={sort === 'ratio'}>{t('field.capacity')}</button></th>
@@ -38,7 +38,7 @@
       <tbody>
         {#each sorted as r (r.projectId)}
           {@const first = r.byRank[0] ?? 0}
-          <tr class="border-b border-neutral-100 last:border-0 dark:border-neutral-800 {r.any === 0 ? 'text-neutral-400' : ''}">
+          <tr class="border-b border-neutral-100 last:border-0 dark:border-neutral-800 {r.any === 0 ? 'text-neutral-600 dark:text-neutral-400' : ''}">
             <td class="max-w-64 truncate py-1.5 pr-3 max-sm:max-w-[40vw]" title={r.title}>{r.title}</td>
             <td class="px-2 py-1.5 text-right tabular-nums">{r.capacity}</td>
             {#each Array(n) as _, i (i)}

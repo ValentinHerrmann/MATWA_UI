@@ -32,3 +32,9 @@ export function renderMarkdown(source: string): string {
   // Wide tables scroll sideways inside their own box on phones (the table itself keeps full width).
   return clean.replace(/<table(\s[^>]*)?>/g, '<div class="md-table"><table$1>').replace(/<\/table>/g, '</table></div>');
 }
+
+/** The text of a Markdown source without its formatting and images, on one line: for previews in lists. */
+export function plainText(source: string): string {
+  const html = renderMarkdown(source).replace(/<br\s*\/?>/g, ' ');
+  return (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').replace(/\s+/g, ' ').trim();
+}

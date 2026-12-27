@@ -2,6 +2,7 @@
   import { guessKindByName, type FileVisibility, type PublicConfigDto } from '@matwa/shared';
   import { downloadText, formatBytes } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
+  import { plainText } from '$lib/markdown';
   import {
     canSwitchLayout,
     ImportError,
@@ -115,11 +116,6 @@
 <Modal bind:open title={t('import.title')} wide>
   <div class="space-y-4">
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('import.intro')} <InfoTip label={t('help.importOptions')} text={t('help.importOptionsText')} example={t('help.importOptionsExample')} /></p>
-    <ul class="list-disc space-y-1 pl-5 text-sm text-neutral-600 dark:text-neutral-400">
-      <li>{t('import.help.folders')}</li>
-      <li>{t('import.help.flat')}</li>
-      <li>{t('import.help.manifest')}</li>
-    </ul>
     <p class="text-sm">
       {t('import.template')}
       <button type="button" class="btn-ghost btn-sm" onclick={() => downloadText('survey.json', TEMPLATE_JSON, 'application/json')}>survey.json</button>
@@ -167,8 +163,8 @@
           </select>
         </label>
         <span class="ml-auto flex gap-1">
-          <button type="button" class="btn-ghost btn-sm" onclick={() => setAll(true)}>✓ {t('import.include')}</button>
-          <button type="button" class="btn-ghost btn-sm" onclick={() => setAll(false)}>✕ {t('import.include')}</button>
+          <button type="button" class="btn-ghost btn-sm" onclick={() => setAll(true)}>{t('import.all')}</button>
+          <button type="button" class="btn-ghost btn-sm" onclick={() => setAll(false)}>{t('import.none')}</button>
         </span>
       </div>
 
@@ -183,7 +179,7 @@
                 <input type="number" class="input w-20" min="1" max="1000" bind:value={o.capacity} />
               </label>
             </div>
-            {#if o.descriptionMd}<p class="mt-1 line-clamp-2 text-xs text-neutral-500">{o.descriptionMd}</p>{/if}
+            {#if o.descriptionMd}<p class="mt-1 line-clamp-2 text-xs text-neutral-600 dark:text-neutral-400">{plainText(o.descriptionMd)}</p>{/if}
             {#if o.files.length}
               <ul class="mt-2 space-y-1 pl-6 text-sm">
                 {#each o.files as f, j (j)}
@@ -191,12 +187,12 @@
                     <input type="checkbox" class="h-4 w-4" bind:checked={f.include} disabled={!o.include} aria-label={t('import.include')} />
                     <span class="min-w-0 flex-1 truncate" title={f.path}>{f.path}</span>
                     {#if kindBadge(f.name) === 'other'}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">{t('files.unusual')}</span>{/if}
-                    <span class="text-xs text-neutral-500">{formatBytes(f.data.byteLength)}</span>
+                    <span class="text-xs text-neutral-600 dark:text-neutral-400">{formatBytes(f.data.byteLength)}</span>
                   </li>
                 {/each}
               </ul>
             {:else if plan.source !== 'csv'}
-              <p class="mt-1 pl-6 text-xs text-neutral-500">{t('import.noFiles')}</p>
+              <p class="mt-1 pl-6 text-xs text-neutral-600 dark:text-neutral-400">{t('import.noFiles')}</p>
             {/if}
           </li>
         {/each}
@@ -210,7 +206,7 @@
               <li class="flex items-center gap-2">
                 <input type="checkbox" class="h-4 w-4" bind:checked={f.include} aria-label={t('import.include')} />
                 <span class="min-w-0 flex-1 truncate" title={f.path}>{f.path}</span>
-                <span class="text-xs text-neutral-500">{formatBytes(f.data.byteLength)}</span>
+                <span class="text-xs text-neutral-600 dark:text-neutral-400">{formatBytes(f.data.byteLength)}</span>
               </li>
             {/each}
           </ul>
@@ -219,7 +215,7 @@
     {/if}
   </div>
   {#snippet footer()}
-    {#if check}<span class="mr-auto self-center text-sm max-sm:basis-full text-neutral-500">{t('import.summary', { options: check.options, files: check.files, size: formatBytes(check.bytes) })}</span>{/if}
+    {#if check}<span class="mr-auto self-center text-sm max-sm:basis-full text-neutral-600 dark:text-neutral-400">{t('import.summary', { options: check.options, files: check.files, size: formatBytes(check.bytes) })}</span>{/if}
     <button type="button" class="btn-secondary" disabled={busy} onclick={() => (open = false)}>{t('common.cancel')}</button>
     <button type="button" class="btn-primary" disabled={busy || !plan || !check || check.errors.length > 0} onclick={() => plan && onapply(plan, { append: !replaceable || append })}>
       {t('import.applyCount', { n: check?.options ?? 0 })}

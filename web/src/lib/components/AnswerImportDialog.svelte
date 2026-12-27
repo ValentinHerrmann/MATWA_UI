@@ -83,7 +83,7 @@
   const statusCls: Record<AnswerRow['status'], string> = {
     ok: 'text-emerald-700 dark:text-emerald-400',
     warn: 'text-amber-700 dark:text-amber-400',
-    skip: 'text-neutral-500',
+    skip: 'text-neutral-600 dark:text-neutral-400',
     error: 'text-red-700 dark:text-red-400',
   };
 
@@ -204,7 +204,7 @@
 
       <div class="scroll-x max-h-96 overflow-auto rounded-md border border-neutral-200 dark:border-neutral-800">
         <table class="w-full text-left text-xs">
-          <thead class="sticky top-0 bg-neutral-50 text-neutral-500 dark:bg-neutral-900">
+          <thead class="sticky top-0 bg-neutral-50 text-neutral-600 dark:text-neutral-400 dark:bg-neutral-900">
             <tr>
               <th class="px-2 py-1.5">{t('aimport.line')}</th>
               <th class="px-2 py-1.5">{t('student.name')}</th>
@@ -216,14 +216,14 @@
           <tbody>
             {#each visible as r (r.line)}
               <tr class="border-t border-neutral-100 align-top dark:border-neutral-800">
-                <td class="px-2 py-1 tabular-nums text-neutral-500">{r.line}</td>
+                <td class="px-2 py-1 tabular-nums text-neutral-600 dark:text-neutral-400">{r.line}</td>
                 <td class="px-2 py-1">{r.name || '—'}</td>
                 <td class="px-2 py-1">{r.random ? t('subs.random') : r.ranking.map((id) => (id === null ? '–' : titles.get(id))).join(' › ')}</td>
                 <td class="px-2 py-1 text-neutral-600 dark:text-neutral-400">{r.issues.map(issueText).join(' · ')}</td>
                 <td class="px-2 py-1 font-medium whitespace-nowrap {statusCls[r.status]}">{t(`aimport.status.${r.status}`)}</td>
               </tr>
             {:else}
-              <tr><td colspan="5" class="px-2 py-4 text-center text-neutral-500">{t('aimport.empty')}</td></tr>
+              <tr><td colspan="5" class="px-2 py-4 text-center text-neutral-600 dark:text-neutral-400">{t('aimport.empty')}</td></tr>
             {/each}
           </tbody>
         </table>

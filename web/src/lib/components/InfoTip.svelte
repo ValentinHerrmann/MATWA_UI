@@ -45,7 +45,7 @@
   <button
     bind:this={button}
     type="button"
-    class="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border font-serif text-[11px] leading-none font-semibold italic {open
+    class="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border text-[11px] leading-none font-semibold {open
       ? 'border-brand-700 bg-brand-700 text-white dark:border-brand-400 dark:bg-brand-400 dark:text-neutral-950'
       : 'border-neutral-400 text-neutral-600 hover:border-brand-700 hover:text-brand-700 dark:border-neutral-500 dark:text-neutral-300 dark:hover:border-brand-300 dark:hover:text-brand-300'}"
     aria-label={label}
@@ -58,7 +58,7 @@
     <span
       {id}
       role="note"
-      class="fixed z-50 block space-y-2 rounded-md font-sans border border-neutral-300 bg-white px-4 py-3 text-left text-sm leading-relaxed font-normal tracking-normal text-neutral-800 normal-case shadow-lg dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
+      class="fixed z-50 block space-y-2 rounded-md border border-neutral-300 bg-white px-4 py-3 text-left text-sm leading-relaxed font-normal tracking-normal text-neutral-800 normal-case shadow-lg dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200"
       style={pos}
     >
       <span class="block font-semibold text-neutral-900 dark:text-white">{label}</span>

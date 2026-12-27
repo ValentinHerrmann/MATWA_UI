@@ -139,7 +139,10 @@
 <svelte:head><title>{survey?.title ?? t('admin.title')} · {t('app.name')}</title></svelte:head>
 
 {#if notFound}
-  <div class="card mx-auto max-w-lg text-center"><h1 class="text-lg font-semibold">{t('student.notFound')}</h1></div>
+  <div class="mx-auto max-w-lg">
+    <h1 class="text-xl font-semibold">{t('student.notFound')}</h1>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.notFoundHint')}</p>
+  </div>
 {:else if needLogin}
   <form class="card mx-auto max-w-md space-y-4" onsubmit={login}>
     <h1 class="text-xl font-semibold">{t('admin.login')}</h1>
@@ -153,26 +156,27 @@
     {/if}
     <div>
       <label class="label" for="pin">{t('create.pin')}</label>
-      <input id="pin" class="input font-mono tracking-widest" inputmode="numeric" bind:value={pin} autocomplete="off" required />
+      <input id="pin" class="input font-mono" inputmode="numeric" bind:value={pin} autocomplete="off" required />
     </div>
     {#if loginError}<p class="alert-error" role="alert">{loginError}</p>{/if}
     <button class="btn-primary w-full" disabled={busy}>{t('admin.loginButton')}</button>
     <p class="hint">{t('admin.lostPin')}</p>
   </form>
 {:else if !survey}
-  <p class="text-center text-neutral-500">{t('common.loading')}</p>
+  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
 {:else}
-  <div class="mx-auto max-w-6xl space-y-5 sm:space-y-6">
+  <div class="tint bleed -mt-5 border-b border-neutral-200 px-safe pt-4 max-sm:pb-3 sm:-mt-8 sm:pt-5 dark:border-neutral-800">
+  <div class="mx-auto max-w-6xl space-y-4">
     {#if survey.demo}<DemoBanner view="admin" studentHref={studentLink(window.location.origin, survey.slug, survey.studentLinkKey)} accessCode={survey.accessCode} />{/if}
-    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
-      <div class="min-w-0">
-        <h1 class="text-2xl font-semibold break-words text-neutral-900 sm:text-3xl dark:text-white">{survey.title}</h1>
-        <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600 dark:text-neutral-400">
+    <header class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+      <div class="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+        <h1 class="min-w-0 text-lg font-semibold break-words text-neutral-900 dark:text-white">{survey.title}</h1>
+        <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600 dark:text-neutral-400">
           <StateBadge state={survey.effectiveState} />
-          <span>{t('student.deadline')}: {survey.closesAt ? formatDate(survey.closesAt, i18n.locale, survey.timezone) : t('overview.noDeadline')}</span>
+          <span>{survey.closesAt ? `${t('student.deadline')}: ${formatDate(survey.closesAt, i18n.locale, survey.timezone)}` : t('overview.noDeadline')}</span>
         </p>
       </div>
-      <nav class="no-print flex flex-wrap items-center gap-x-5 gap-y-2 text-sm max-sm:w-full max-sm:border-t max-sm:border-neutral-200 max-sm:pt-2 max-sm:dark:border-neutral-800" aria-label={t('admin.more')}>
+      <nav class="no-print flex flex-wrap items-center gap-x-5 gap-y-2 text-sm max-sm:w-full" aria-label={t('admin.more')}>
         {#each ['files', 'settings'] as const as s (s)}
           <a
             href="?tab={s}"
@@ -191,8 +195,10 @@
     {#if expiresSoon && !survey.demo}<p class="alert-warn">{t('overview.expiresSoon', { date: formatDate(survey.expiresAt, i18n.locale, survey.timezone) })}</p>{/if}
 
     <StepBar {survey} allocations={data.allocations} current={tab} {due} goto={selectTab} />
+  </div>
+  </div>
 
-    <section aria-label={t(`admin.tab.${tab}`)} class="min-w-0">
+    <section aria-label={t(`admin.tab.${tab}`)} class="mx-auto max-w-6xl min-w-0 pt-6 sm:pt-10">
       {#if tab === 'options'}
         <Projects {survey} reload={data.reloadSurvey} config={config!} goto={selectTab} />
       {:else if tab === 'collect'}
@@ -207,5 +213,4 @@
         <Settings {survey} reload={data.reloadSurvey} />
       {/if}
     </section>
-  </div>
 {/if}

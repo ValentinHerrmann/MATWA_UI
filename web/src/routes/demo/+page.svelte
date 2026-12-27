@@ -22,11 +22,11 @@
 <svelte:head><title>{t('demo.badge')} · {t('app.name')}</title></svelte:head>
 
 {#if failed}
-  <div class="card mx-auto max-w-lg space-y-3 text-center">
-    <h1 class="text-lg font-semibold">{t('demo.unavailable')}</h1>
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('demo.unavailableHint')}</p>
+  <div class="mx-auto max-w-lg space-y-3">
+    <h1 class="text-xl font-semibold">{t('demo.unavailable')}</h1>
+    <p class="text-neutral-600 dark:text-neutral-400">{t('demo.unavailableHint')}</p>
     <a class="btn-secondary" href="/">{t('common.back')}</a>
   </div>
 {:else}
-  <p class="text-center text-neutral-500" role="status">{t('demo.opening')}</p>
+  <p class="text-center text-neutral-600 dark:text-neutral-400" role="status">{t('demo.opening')}</p>
 {/if}

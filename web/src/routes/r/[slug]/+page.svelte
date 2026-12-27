@@ -76,18 +76,21 @@
 <svelte:head><title>{results?.title ?? meta?.title ?? t('app.name')} · {t('results.title')}</title></svelte:head>
 
 {#if notFound}
-  <div class="card mx-auto max-w-lg text-center"><h1 class="text-lg font-semibold">{t('student.notFound')}</h1></div>
+  <div class="mx-auto max-w-lg">
+    <h1 class="text-xl font-semibold">{t('student.notFound')}</h1>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.notFoundHint')}</p>
+  </div>
 {:else if !meta}
-  <p class="text-center text-neutral-500">{t('common.loading')}</p>
+  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
 {:else if !meta.unlocked && meta.linkStatus === 'invalid'}
-  <div class="card mx-auto max-w-lg text-center">
-    <h1 class="text-lg font-semibold">{t('student.linkInvalid')}</h1>
-    <p class="mt-2 text-sm text-neutral-500">{t('student.linkInvalidHint')}</p>
+  <div class="mx-auto max-w-lg">
+    <h1 class="text-xl font-semibold">{t('student.linkInvalid')}</h1>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.linkInvalidHint')}</p>
   </div>
 {:else if !meta.published}
-  <div class="card mx-auto max-w-lg text-center">
+  <div class="mx-auto max-w-lg">
     <h1 class="text-xl font-semibold">{meta.title ?? t('results.title')}</h1>
-    <p class="mt-2 text-neutral-500">{t('results.notYet')}</p>
+    <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('results.notYet')}</p>
   </div>
 {:else if !results && meta.needsCode}
   <div class="card mx-auto max-w-md">
@@ -95,60 +98,59 @@
     <CodeForm endpoint="/api/r/{slug}/unlock" headers={keyHeaders} label={t('results.enterCode')} submit={t('results.show')} onunlocked={loadResults} />
   </div>
 {:else if !results && unlockError}
-  <div class="card mx-auto max-w-lg text-center"><p class="alert-error" role="alert">{unlockError}</p></div>
+  <p class="alert-error mx-auto max-w-lg" role="alert">{unlockError}</p>
 {:else if !results}
-  <p class="text-center text-neutral-500">{t('common.loading')}</p>
+  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
 {:else}
-  <div class="space-y-6">
+  <div class="space-y-8">
     <header>
-      <p class="text-sm font-semibold tracking-wide text-brand-600 dark:text-brand-300 uppercase">{t('results.title')}</p>
-      <h1 class="text-2xl font-bold text-neutral-900 dark:text-white">{results.title}</h1>
-      <p class="text-sm text-neutral-500">{t('results.publishedAt', { date: formatDate(results.publishedAt, i18n.locale) })}</p>
+      <h1 class="page-title">{results.title}</h1>
+      <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{t('results.publishedAt', { date: formatDate(results.publishedAt, i18n.locale) })}</p>
     </header>
 
-    <div class="card">
-      <label class="label" for="search">{t('results.search')}</label>
-      <input id="search" class="input max-w-md" bind:value={query} placeholder={t('results.searchPlaceholder')} />
+    <div class="panel max-sm:bleed max-sm:rounded-none max-sm:px-safe lg:p-6">
+      <label class="panel-title mb-2 block" for="search">{t('results.search')}</label>
+      <input id="search" class="input max-w-md py-2.5 text-base" bind:value={query} placeholder={t('results.searchPlaceholder')} />
       {#if q}
-        <div class="mt-3" aria-live="polite">
+        <div class="mt-4" aria-live="polite">
           {#if myProjects.length}
             {#each myProjects as p (p.projectId)}
-              <p class="alert-success">{t('results.foundIn', { project: p.title })}</p>
+              <p class="text-xl font-semibold break-anywhere text-emerald-800 dark:text-emerald-300">{t('results.foundIn', { project: p.title })}</p>
             {/each}
           {:else if meUnmatched}
             <p class="alert-warn">{t('results.foundUnmatched')}</p>
           {:else}
-            <p class="text-sm text-neutral-500">{t('results.noHit')}</p>
+            <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('results.noHit')}</p>
           {/if}
         </div>
       {/if}
     </div>
 
     {#if generalFiles.length}
-      <section class="card space-y-3">
-        <h2 class="font-semibold">{t('results.files')}</h2>
+      <section class="space-y-3">
+        <h2 class="section-title">{t('results.files')}</h2>
         <FileList files={generalFiles} />
       </section>
     {/if}
 
-    <section class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3 [&>*]:min-w-0">
+    <section class="grid gap-x-8 gap-y-8 md:grid-cols-2 2xl:grid-cols-3 [&>*]:min-w-0">
       {#each results.projects as p (p.projectId)}
-        <article class="card space-y-3 {q && p.students.some(hit) ? 'ring-2 ring-brand-600' : ''}">
-          <div class="flex items-start justify-between gap-2">
+        <article class="space-y-3">
+          <div class="flex items-baseline justify-between gap-3 border-b border-neutral-300 pb-1 dark:border-neutral-700">
             <h2 class="min-w-0 font-semibold">{p.title}</h2>
-            <span class="badge shrink-0 bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">{p.students.length}/{p.capacity}</span>
+            <span class="shrink-0 text-sm text-neutral-600 dark:text-neutral-400 tabular-nums">{t('alloc.places', { n: p.students.length, max: p.capacity })}</span>
           </div>
           {#if p.students.length}
-            <ul class="flex flex-wrap gap-1.5">
+            <ul class="gap-x-6 text-sm sm:columns-2">
               {#each p.students as s, i (i)}
-                <li class="rounded px-2 py-1 text-sm {hit(s) ? 'bg-brand-600 dark:bg-brand-500 text-white' : 'bg-neutral-100 dark:bg-neutral-800'}">{s}</li>
+                <li class="py-0.5 break-anywhere">{#if hit(s)}<mark class="rounded-sm bg-amber-200 px-1 font-semibold text-neutral-900">{s}</mark>{:else}{s}{/if}</li>
               {/each}
             </ul>
           {:else}
-            <p class="text-sm text-neutral-500">{t('results.noStudents')}</p>
+            <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('results.noStudents')}</p>
           {/if}
           {#if p.descriptionMd}
-            <details class="text-sm"><summary class="cursor-pointer text-neutral-500">{t('common.details')}</summary><Markdown source={p.descriptionMd} class="mt-2" /></details>
+            <details class="text-sm"><summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('common.details')}</summary><Markdown source={p.descriptionMd} class="mt-2" /></details>
           {/if}
           <FileList files={withoutEmbedded(p.files, p.descriptionMd)} />
         </article>
@@ -156,12 +158,12 @@
     </section>
 
     {#if results.unmatched.length}
-      <section class="card">
-        <h2 class="font-semibold">{t('results.unmatched')}</h2>
-        <p class="mb-2 text-sm text-neutral-500">{t('results.unmatchedHint')}</p>
-        <ul class="flex flex-wrap gap-1.5">
+      <section>
+        <h2 class="section-title">{t('results.unmatched')}</h2>
+        <p class="mb-2 text-sm text-neutral-600 dark:text-neutral-400">{t('results.unmatchedHint')}</p>
+        <ul class="gap-x-6 text-sm sm:columns-2 lg:columns-3">
           {#each results.unmatched as s, i (i)}
-            <li class="rounded px-2 py-1 text-sm {hit(s) ? 'bg-amber-500 text-white' : 'bg-neutral-100 dark:bg-neutral-800'}">{s}</li>
+            <li class="py-0.5 break-anywhere">{#if hit(s)}<mark class="rounded-sm bg-amber-200 px-1 font-semibold text-neutral-900">{s}</mark>{:else}{s}{/if}</li>
           {/each}
         </ul>
       </section>

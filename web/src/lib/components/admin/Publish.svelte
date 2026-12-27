@@ -30,11 +30,10 @@
   }
 </script>
 
-<div class="space-y-10">
+<div class="space-y-12">
   <StepIntro
-    kicker={t('steps.stepN', { n: 4 })}
-    title={t('steps.publish')}
-    text={isPublished ? t('publish.done', { date: formatDate(survey.publishedAt ?? 0, i18n.locale, survey.timezone) }) : t('publish.notYet')}
+    headline={isPublished ? t('results.publishedAt', { date: formatDate(survey.publishedAt ?? 0, i18n.locale, survey.timezone) }) : t('steps.publish.notYet')}
+    text={isPublished ? '' : t('publish.notYet')}
   >
     {#snippet actions()}
       {#if isPublished}
@@ -52,9 +51,9 @@
     </p>
   {/if}
 
-  <section>
-    <div class="section-head"><h3 class="section-title">{t('publish.shareTitle')}</h3></div>
-    <p class="mb-4 text-neutral-700 dark:text-neutral-300">{isPublished ? t('publish.shareHint') : t('publish.shareBefore')}</p>
+  <section class="panel space-y-3">
+    <h3 class="panel-title">{t('publish.shareTitle')}</h3>
+    {#if !isPublished}<p class="max-w-prose text-sm">{t('publish.shareBefore')}</p>{/if}
     <SharePanel {survey} reload={data.reloadSurvey} which="results" />
   </section>
 
@@ -62,7 +61,7 @@
     <section>
       <div class="section-head">
         <h3 class="section-title">{t('publish.listTitle')}</h3>
-        <span class="text-sm text-neutral-500">{allocationName(published, allocationLabels(data.allocations), t)}</span>
+        <span class="text-sm text-neutral-600 dark:text-neutral-400">{allocationName(published, allocationLabels(data.allocations), t)}</span>
       </div>
       <AllocationView allocation={published} subs={data.subs} projects={survey.projects} title={survey.title} print />
     </section>

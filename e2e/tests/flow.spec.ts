@@ -281,7 +281,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   // Publishing from an open survey closes it first.
   await admin.getByRole('button', { name: 'Close survey and publish' }).first().click();
   await admin.getByRole('dialog').getByRole('button', { name: 'Close survey and publish' }).click();
-  await expect(admin.getByText(/The allocation has been published since/)).toBeVisible();
+  await expect(admin.getByRole('heading', { name: /^Published on / })).toBeVisible();
   await expect(admin.getByRole('heading', { name: 'Published allocation' })).toBeVisible();
   await shot(admin, 'admin-publish');
 
@@ -536,10 +536,10 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Cannot reach the server');
   errors.length = 0; // the aborted request
   await page.getByRole('dialog').getByRole('button', { name: 'Publish', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Publish', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Published on / })).toBeVisible();
   await page.getByRole('button', { name: 'Unpublish' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Unpublish' }).click();
-  await expect(page.getByText('Nothing is published yet.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Not published yet' })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
