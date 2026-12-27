@@ -2,7 +2,7 @@
   import { guessKindByName, type FileVisibility, type PublicConfigDto } from '@matwa/shared';
   import { downloadText, formatBytes } from '$lib/format';
   import { t } from '$lib/i18n/index.svelte';
-  import { plainText } from '$lib/markdown';
+  import { excerpt } from '$lib/markdown';
   import {
     canSwitchLayout,
     ImportError,
@@ -179,7 +179,7 @@
                 <input type="number" class="input w-20" min="1" max="1000" bind:value={o.capacity} />
               </label>
             </div>
-            {#if o.descriptionMd}<p class="mt-1 line-clamp-2 text-xs text-neutral-600 dark:text-neutral-400">{plainText(o.descriptionMd)}</p>{/if}
+            {#if o.descriptionMd}<p class="mt-1 line-clamp-2 text-xs text-neutral-600 dark:text-neutral-400">{excerpt(o.descriptionMd)}</p>{/if}
             {#if o.files.length}
               <ul class="mt-2 space-y-1 pl-6 text-sm">
                 {#each o.files as f, j (j)}

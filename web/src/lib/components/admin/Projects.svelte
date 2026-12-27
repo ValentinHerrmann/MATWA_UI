@@ -5,7 +5,7 @@
   import { ask } from '$lib/ask.svelte';
   import { api, ApiError, uploadFile } from '$lib/api';
   import { ImageSession } from '$lib/imageSession';
-  import { plainText } from '$lib/markdown';
+  import { cachedExcerpt } from '$lib/markdown';
   import { withoutEmbedded } from '$lib/markdownImages';
   import { t, tCount, tError } from '$lib/i18n/index.svelte';
   import { importIntoSurvey, type ImportPlan } from '$lib/importer';
@@ -29,6 +29,7 @@
   const active = $derived(survey.projects.filter((p) => !p.withdrawn).length);
   /** The demo survey: options can be opened and looked at, not changed. */
   const ro = $derived(survey.demo);
+  const excerptOf = cachedExcerpt();
   let importOpen = $state(false);
   let importProgress = $state<string | null>(null);
   let importFailed = $state<{ name: string; code: string }[]>([]);
@@ -255,7 +256,7 @@
         </thead>
         <tbody class="rows max-sm:block">
           {#each survey.projects as p, idx (p.id)}
-            {@const excerpt = plainText(p.descriptionMd)}
+            {@const excerpt = excerptOf(p.descriptionMd)}
             <tr class="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start max-sm:py-1 {p.withdrawn ? 'text-neutral-600 dark:text-neutral-400' : ''}">
               <td class="px-3 py-2 align-top max-sm:row-span-2 max-sm:pr-1">
                 <div class="flex items-center gap-0.5 text-sm">

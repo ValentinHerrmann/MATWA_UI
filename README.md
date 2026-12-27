@@ -192,7 +192,8 @@ In step **3 Allocate**:
 2. When answers (random entries included) are added or changed afterwards, earlier results are kept but marked **Outdated**,
    with the number of new or changed answers.
 3. **View list** shows a result by option (who is in each option) or by person. **Adjust** changes it
-   by hand; this creates a new result and keeps the original.
+   by hand; this creates a new result and keeps the original. The latest adjustment is then shown first, with the main
+   publish button, until answers change or a result is published.
 4. **Publish** (or **Close survey and publish** while it is open). The results page shows a frozen
    snapshot; later edits only appear after you publish again.
 

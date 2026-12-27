@@ -543,6 +543,41 @@ test('calculates in the browser when MATWA is down', async ({ page, browser }) =
   expect(errors).toEqual([]);
 });
 
+test('leads with the own adjustment, and with the published result once it is outdated', async ({ page, browser }) => {
+  await page.route(MATWS, (route) => route.abort());
+  await surveyToAllocate(page, browser, 'Own adjustment');
+  await page.getByRole('button', { name: 'Calculate allocation' }).click();
+  const headline = page.getByRole('heading', { level: 2 });
+  await expect(headline).toHaveText('2 of 3 get their first choice', { timeout: 30_000 });
+
+  // Taking a place away always gives other numbers than the recommended result.
+  await page.getByRole('button', { name: 'Adjust' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: 'Stud Three' }).selectOption({ label: 'Without a place' });
+  await dialog.getByRole('button', { name: 'Save as new result' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(headline).toContainText('1 without a place');
+
+  // The main button publishes the adjustment, not the recommended result.
+  await page.getByRole('button', { name: 'Close survey and publish' }).first().click();
+  await expect(dialog).toContainText('Adjusted by hand');
+  await dialog.getByRole('button', { name: 'Close survey and publish' }).click();
+  await expect(page.getByRole('heading', { name: /^Published on / })).toBeVisible();
+
+  // Another answer makes everything outdated; the page still shows what the class sees.
+  const nav = page.getByRole('navigation', { name: 'Sections' });
+  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await page.getByRole('button', { name: '+ Add answer' }).click();
+  await dialog.getByLabel('Name').first().fill('Stud Four');
+  await dialog.getByRole('button', { name: 'Add “P2”' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await nav.getByRole('link', { name: /Allocate/ }).click();
+  await expect(page.getByText(/^Outdated: since this calculation/).first()).toBeVisible();
+  await expect(headline).toContainText('1 without a place');
+  await expect(page.getByRole('article')).toContainText('Published');
+});
+
 test('asks in the page, not with browser pop-ups, before deleting and renaming', async ({ page, browser }) => {
   const errors = watchConsole(page);
   // A browser that suppresses pop-ups answers "no" to all of them without showing anything.

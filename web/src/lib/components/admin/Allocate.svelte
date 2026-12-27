@@ -10,6 +10,7 @@
   import { isLocalAlgorithm, LOCAL_ALGORITHMS, type LocalAlgorithm } from '$lib/localSolver';
   import { SolverLoadError, startSolver } from '$lib/solverClient';
   import { checkInstance, isUnreachable, runAlgorithm } from '$lib/matws';
+  import { leadAllocation, recommendedAllocation } from '$lib/allocationChoice';
   import { allocationKind, allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
@@ -265,29 +266,15 @@
   );
 
   // ------------------------------------------------------------------ comparing
-  /** Fewest people without a place, then fewest placed on something they did not choose, then most first choices, then most second choices, …, then lowest average. */
-  function better(a: AllocationDto, b: AllocationDto): number {
-    if (a.stats.unmatched !== b.stats.unmatched) return a.stats.unmatched - b.stats.unmatched;
-    if (a.stats.unranked !== b.stats.unranked) return a.stats.unranked - b.stats.unranked;
-    const n = Math.max(a.stats.profile.length, b.stats.profile.length);
-    for (let i = 0; i < n; i++) {
-      const d = (b.stats.profile[i] ?? 0) - (a.stats.profile[i] ?? 0);
-      if (d) return d;
-    }
-    return (a.stats.averageRank ?? Infinity) - (b.stats.averageRank ?? Infinity) || b.id - a.id;
-  }
-  const recommended = $derived.by(() => {
-    const pool = allocations.filter((a) => !a.stale);
-    return (pool.length ? pool : allocations).slice().sort(better)[0] ?? null;
-  });
+  const recommended = $derived(recommendedAllocation(allocations));
   /** Shown at once: the published one, the recommended one and the teacher's own adjustments, in this order. Others are folded. */
   const featured = $derived(
     allocations
       .filter((a) => a === recommended || a.published || (a.source === 'manual' && !a.stale))
       .sort((a, b) => Number(b.published) - Number(a.published) || Number(b === recommended) - Number(a === recommended)),
   );
-  /** The one result the page is about: what the class sees now, or else what we suggest to publish. */
-  const lead = $derived(featured.find((a) => a.published && !a.stale) ?? recommended);
+  /** The one result the page is about; it is always one of the featured ones. */
+  const lead = $derived(leadAllocation(allocations, !ro));
   const compared = $derived(featured.filter((a) => a !== lead));
   const others = $derived(allocations.filter((a) => !featured.includes(a)));
   let othersOpen = $state(false);
