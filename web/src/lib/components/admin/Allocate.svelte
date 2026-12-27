@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { extractMatching, parseMatching, ParseError, type AllocationDto, type InstanceDto, type PublicConfigDto } from '@matwa/shared';
+  import { onDestroy, tick } from 'svelte';
+  import { extractMatching, parseMatching, ParseError, rankProfile, type AllocationDto, type InstanceDto, type PublicConfigDto, type RankProfile } from '@matwa/shared';
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
+  import { CalcProgress } from '$lib/calcProgress.svelte';
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { isLocalAlgorithm, LOCAL_ALGORITHMS, type LocalAlgorithm } from '$lib/localSolver';
   import { SolverLoadError, startSolver } from '$lib/solverClient';
@@ -12,6 +14,7 @@
   import Modal from '../Modal.svelte';
   import InfoTip from '../InfoTip.svelte';
   import ProfileBar from '../ProfileBar.svelte';
+  import CalcProgressPanel from './CalcProgress.svelte';
   import AllocationView from './AllocationView.svelte';
   import StepIntro from './StepIntro.svelte';
   import type { Section } from './sections';
@@ -40,7 +43,10 @@
   let selected = $state<Record<string, boolean>>({});
   let runState = $state<Record<string, { status: 'running' | 'done' | 'error'; message?: string }>>({});
   let running = $state(false);
-  let progress = $state<{ done: number; total: number } | null>(null);
+  /** What the last calculation did or is doing, shown step by step. */
+  const progress = new CalcProgress();
+  onDestroy(() => progress.stopTicker());
+  let panel = $state<HTMLElement>();
   /** Shown when MATWA did not (fully) do the last calculation. */
   let notice = $state<'local' | 'partial' | null>(null);
   /** Ids of the results of the last calculation, marked as new. */
@@ -54,7 +60,8 @@
     inst = await api.post<InstanceDto>(`/api/admin/${survey.slug}/instance`, {});
   }
 
-  async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown) {
+  /** Stores a result; returns how many people got which choice. */
+  async function saveAllocation(source: 'matws' | 'paste', algorithm: string, text: string, stats: Record<string, string>, raw?: unknown): Promise<RankProfile> {
     if (!inst) throw new Error('no instance');
     const parsed = parseMatching(text, inst.studentMap, inst.projectMap);
     const assignments = Object.values(inst.studentMap).map((sid) => ({ submissionId: sid, projectId: parsed.assigned.get(sid) ?? null }));
@@ -67,28 +74,32 @@
       matwaStats: stats,
       ...(raw !== undefined ? { rawResult: raw } : {}),
     });
+    return rankProfile(assignments, rankings);
   }
 
   async function runMatwa(algorithm: string) {
-    const raw = await runAlgorithm(config.matwsUrl, algorithm, inst!.text);
+    const raw = await runAlgorithm(config.matwsUrl, algorithm, inst!.text, (a) => progress.attempt(algorithm, a));
+    progress.answered(algorithm);
     const { text, stats } = extractMatching(raw);
-    await saveAllocation('matws', algorithm, text, stats, raw);
+    return saveAllocation('matws', algorithm, text, stats, raw);
   }
 
   /** Runs the algorithms one after another with `run`, which stores the result; returns the errors. */
-  async function runAlgorithms(list: string[], run: (algorithm: string) => Promise<void> = runMatwa): Promise<unknown[]> {
+  async function runAlgorithms(list: string[], step: 'matwa' | 'browser' = 'matwa', run: (algorithm: string) => Promise<RankProfile> = runMatwa): Promise<unknown[]> {
     const before = new Set(data.allocations.map((a) => a.id));
     const errors: unknown[] = [];
     running = true;
-    progress = { done: 0, total: list.length };
+    progress.beginStep(step, list);
     try {
       for (const [i, a] of list.entries()) {
         runState[a] = { status: 'running' };
+        progress.beginVariant(a);
         try {
-          await run(a);
+          progress.endVariant(a, await run(a));
           runState[a] = { status: 'done' };
         } catch (e) {
           runState[a] = { status: 'error', message: errorText(e) };
+          progress.endVariant(a, null);
           errors.push(e);
           // No connection at all: the other algorithms would only run into the same timeout.
           if (isUnreachable(e) && e.status === 0) {
@@ -96,13 +107,13 @@
             break;
           }
         }
-        progress = { done: i + 1, total: list.length };
       }
+      const unreachable = errors.some(isUnreachable);
+      progress.endStep(step, unreachable || errors.length === list.length ? 'failed' : 'done', unreachable);
       await data.reloadAllocations();
       fresh = new Set([...fresh, ...data.allocations.map((a) => a.id).filter((id) => !before.has(id))]);
     } finally {
       running = false;
-      progress = null;
     }
     return errors;
   }
@@ -110,16 +121,19 @@
   /** Asks MATWA which methods fit and runs all of them. Returns the variants this browser has to add because MATWA is down. */
   async function calculateWithMatwa(): Promise<readonly LocalAlgorithm[]> {
     algs = null;
+    progress.beginStep('contact');
     try {
-      algs = await checkInstance(config.matwsUrl, inst!.text);
+      algs = await checkInstance(config.matwsUrl, inst!.text, (a) => progress.attempt(null, a));
     } catch (e) {
       if (!isUnreachable(e)) throw e;
+      progress.endStep('contact', 'failed', true);
       notice = 'local';
       return LOCAL_ALGORITHMS;
     }
     const list = Object.keys(algs);
     selected = Object.fromEntries(list.map((k) => [k, true]));
     if (!list.length) throw new Error(t('alloc.noMethod'));
+    progress.endStep('contact');
     const errors = await runAlgorithms(list);
     const done = list.filter((a) => runState[a]?.status === 'done');
     if (!errors.some(isUnreachable)) {
@@ -132,10 +146,12 @@
   }
 
   async function calculateInBrowser(variants: readonly LocalAlgorithm[]) {
+    progress.beginStep('solver');
     const solver = await startSolver();
+    progress.endStep('solver');
     try {
       const goals = new Map(variants.map((a) => [a.name, a.goal]));
-      const errors = await runAlgorithms([...goals.keys()], async (name) =>
+      const errors = await runAlgorithms([...goals.keys()], 'browser', async (name) =>
         saveAllocation('matws', name, await solver.solve(inst!.text, goals.get(name)!), {}),
       );
       if (errors.length === goals.size) throw errors[0];
@@ -150,16 +166,22 @@
     runState = {};
     notice = null;
     fresh = new Set();
-    await calc.run(
+    progress.start();
+    // "Recalculate" is also offered further down the page.
+    void tick().then(() => panel?.scrollIntoView({ block: 'nearest' }));
+    const ok = await calc.run(
       async () => {
+        progress.beginStep('prepare');
         await buildInstance();
+        progress.size = { people: Object.keys(inst!.studentMap).length, options: Object.keys(inst!.projectMap).length };
+        progress.endStep('prepare');
         const missing = await calculateWithMatwa();
         if (missing.length) await calculateInBrowser(missing);
       },
       (e) => (e instanceof SolverLoadError ? t('alloc.solverLoadError') : null) ?? reasonMessage('instance')(e) ?? (e instanceof ApiError ? null : t('alloc.calcError', { msg: errorText(e) })),
     );
+    progress.finish(ok);
     running = false;
-    progress = null;
   }
 
   // Advanced (MATWA tools): the same steps, one at a time.
@@ -176,10 +198,16 @@
       selected = Object.fromEntries(Object.keys(algs).map((k) => [k, true]));
     }, (e) => t('matching.matwsError', { msg: errorText(e) }));
   const runSelected = () =>
-    advanced.run(() => {
+    advanced.run(async () => {
       notice = null;
       fresh = new Set();
-      return runAlgorithms(Object.keys(algs ?? {}).filter((a) => selected[a]));
+      progress.start();
+      let ok = false;
+      try {
+        ok = !(await runAlgorithms(Object.keys(algs ?? {}).filter((a) => selected[a]))).length;
+      } finally {
+        progress.finish(ok);
+      }
     });
 
   let showText = $state(false);
@@ -337,12 +365,12 @@
       <button class="btn-primary btn-lg" onclick={calculate} disabled={calc.busy || running || !canCalculate}>
         {running || calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
       </button>
-      {#if progress}<span class="text-sm text-neutral-600 dark:text-neutral-400" role="status">{t('alloc.progress', { done: progress.done, total: progress.total })}</span>{/if}
       {#if ro}<span class="max-w-md text-sm text-neutral-600 dark:text-neutral-400">{t('demo.calculated')}</span>
       {:else if !canCalculate}<span class="text-sm text-neutral-600 dark:text-neutral-400">{activeProjects.length ? t('alloc.needAnswers') : t('alloc.needOptions')}</span>{/if}
     {/snippet}
   </StepIntro>
 
+  {#if progress.startedAt !== null}<div bind:this={panel}><CalcProgressPanel {progress} /></div>{/if}
   {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
   {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
   {#if notice && !calc.busy && !calc.error}<p class="alert-info" role="status">{t(`alloc.notice.${notice}`)}</p>{/if}

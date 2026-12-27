@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest';
-import { checkInstance, isUnreachable } from '../src/lib/matws';
+import { checkInstance, isUnreachable, type Attempt } from '../src/lib/matws';
 
 const BASE = 'https://matws.example.org/';
 const ok = () => Response.json({ status: 'success', statusText: null, availableAlgs: { Greedy: '' } });
@@ -12,7 +12,7 @@ it('gives up on a hanging service within the budget for all attempts together', 
   );
   vi.stubGlobal('fetch', fetchMock);
   const started = Date.now();
-  const error = await checkInstance(BASE, 'x', 200).catch((e: unknown) => e);
+  const error = await checkInstance(BASE, 'x', undefined, 200).catch((e: unknown) => e);
   expect(Date.now() - started).toBeLessThan(1000);
   expect(fetchMock).toHaveBeenCalledTimes(1);
   expect(error).toMatchObject({ status: 0, message: 'MATWA did not respond in time' });
@@ -21,7 +21,11 @@ it('gives up on a hanging service within the budget for all attempts together', 
 
 it('still retries an occasional 502', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response('', { status: 502 })).mockResolvedValueOnce(ok()));
-  expect(await checkInstance(BASE, 'x')).toEqual({ Greedy: '' });
+  const onAttempt = vi.fn();
+  expect(await checkInstance(BASE, 'x', onAttempt)).toEqual({ Greedy: '' });
+  const attempts = onAttempt.mock.calls.map(([a]) => a as Attempt);
+  expect(attempts.map((a) => `${a.attempt}/${a.attempts}`)).toEqual(['1/3', '2/3']);
+  expect(attempts[1]!.deadline).toBe(attempts[0]!.deadline);
 });
 
 it.each([

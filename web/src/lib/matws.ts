@@ -15,14 +15,30 @@ const DATA_ERRORS = [400, 413, 422];
 export const isUnreachable = (e: unknown): e is MatwsError =>
   e instanceof MatwsError && (e.status === 0 || (e.status >= 400 && !DATA_ERRORS.includes(e.status)));
 
+/** Time limits for all attempts of a request together. */
+export const CHECK_BUDGET_MS = 15_000;
+export const RUN_BUDGET_MS = 30_000;
+
+export interface Attempt {
+  /** 1 = first attempt */
+  attempt: number;
+  attempts: number;
+  /** When the request is given up, shared by all attempts (ms since the epoch). */
+  deadline: number;
+}
+/** Called before each attempt, to show what is being waited for. */
+export type OnAttempt = (attempt: Attempt) => void;
+const ATTEMPTS = 3;
+
 /** `budgetMs` covers all attempts together, so a service that hangs cannot keep the user waiting several times over. */
-async function post(base: string, path: string, body: unknown, budgetMs: number): Promise<unknown> {
+async function post(base: string, path: string, body: unknown, budgetMs: number, onAttempt?: OnAttempt): Promise<unknown> {
   const deadline = Date.now() + budgetMs;
   let lastErr: MatwsError | null = null;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
     const pause = 1500 * attempt;
     if (Date.now() + pause >= deadline) break;
     if (pause) await new Promise((r) => setTimeout(r, pause));
+    onAttempt?.({ attempt: attempt + 1, attempts: ATTEMPTS, deadline });
     try {
       const res = await fetch(new URL(path, base), {
         method: 'POST',
@@ -42,8 +58,8 @@ async function post(base: string, path: string, body: unknown, budgetMs: number)
   throw lastErr ?? new MatwsError('MATWA request failed', 0);
 }
 
-export async function checkInstance(base: string, text: string, budgetMs = 15_000): Promise<Record<string, string>> {
-  const res = (await post(base, 'check-file', { problemClass: MATWS_PROBLEM_CLASS, fileContents: encodeInstance(text) }, budgetMs)) as {
+export async function checkInstance(base: string, text: string, onAttempt?: OnAttempt, budgetMs = CHECK_BUDGET_MS): Promise<Record<string, string>> {
+  const res = (await post(base, 'check-file', { problemClass: MATWS_PROBLEM_CLASS, fileContents: encodeInstance(text) }, budgetMs, onAttempt)) as {
     status: string;
     statusText: string | null;
     availableAlgs: Record<string, string>;
@@ -52,6 +68,6 @@ export async function checkInstance(base: string, text: string, budgetMs = 15_00
   return res.availableAlgs;
 }
 
-export async function runAlgorithm(base: string, algorithm: string, text: string, budgetMs = 30_000): Promise<unknown> {
-  return post(base, 'run-algorithms', { problemClass: MATWS_PROBLEM_CLASS, algorithms: algorithm, fileContents: [encodeInstance(text)] }, budgetMs);
+export async function runAlgorithm(base: string, algorithm: string, text: string, onAttempt?: OnAttempt, budgetMs = RUN_BUDGET_MS): Promise<unknown> {
+  return post(base, 'run-algorithms', { problemClass: MATWS_PROBLEM_CLASS, algorithms: algorithm, fileContents: [encodeInstance(text)] }, budgetMs, onAttempt);
 }
