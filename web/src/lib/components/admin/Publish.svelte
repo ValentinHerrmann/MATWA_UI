@@ -38,7 +38,7 @@
   >
     {#snippet actions()}
       {#if isPublished}
-        <a class="btn-primary btn-lg" href={resultsLink(window.location.origin, survey.slug, survey.resultsLinkKey)} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>
+        {#if survey.resultsMode !== 'private'}<a class="btn-primary btn-lg" href={resultsLink(window.location.origin, survey.slug, survey.resultsLinkKey)} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>{/if}
         <button class="link" onclick={unpublish}>{t('matching.unpublish')}</button>
       {:else}
         <button class="btn-primary btn-lg" onclick={() => goto('allocate')}>{t('publish.toAllocate')}</button>
@@ -58,7 +58,7 @@
       <SharePanel {survey} reload={data.reloadSurvey} which="results" />
     </section>
   {:else}
-    <Fold card title={t('publish.shareTitle')} value={t('publish.shareBefore')}><SharePanel {survey} reload={data.reloadSurvey} which="results" /></Fold>
+    <Fold card title={t('publish.shareTitle')} value={t(survey.resultsMode === 'private' ? 'resultsMode.private.hint' : 'publish.shareBefore')}><SharePanel {survey} reload={data.reloadSurvey} which="results" /></Fold>
   {/if}
 
   {#if published}

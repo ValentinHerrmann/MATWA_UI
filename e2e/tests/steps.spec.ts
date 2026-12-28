@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { fillOptions, next } from './helpers';
+import { create, fillOptions, next, toDashboard } from './helpers';
 
 test('new survey: steps can be left and changed without losing anything', async ({ page }) => {
   const errors: string[] = [];
@@ -18,7 +19,11 @@ test('new survey: steps can be left and changed without losing anything', async 
   // The new question gets the focus, so keyboard and screen reader continue there.
   await expect(question('What can people choose from?')).toBeFocused();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await fillOptions(page, [['Robotics', 4]]);
+  await fillOptions(page, [['Robotics', 0]]);
+  await next(page);
+  await expect(page.getByRole('alert')).toContainText('whole number from 1 to 1000');
+  await expect(page.getByRole('spinbutton').first()).toBeFocused();
+  await page.getByRole('spinbutton').first().fill('4');
   await next(page);
   await page.getByLabel('Minimum number of choices').fill('5');
   await next(page);
@@ -48,6 +53,19 @@ test('new survey: steps can be left and changed without losing anything', async 
   await expect(question('Is everything right?')).toBeVisible();
   await expect(page.getByText('Changed', { exact: true })).toBeVisible();
 
+  // The browser's Back and Forward do not check a step, so creating does: it leads to the mistake and back.
+  await page.getByRole('button', { name: 'Change: Deadline' }).click();
+  await page.getByLabel('Delete on').fill('');
+  await page.getByText('More settings').click();
+  await page.goBack();
+  await expect(question('Is everything right?')).toBeVisible();
+  await page.getByRole('button', { name: 'Create survey' }).click();
+  await expect(page.getByRole('alert')).toContainText('check the deadline and deletion date');
+  await expect(page.getByLabel('Delete on')).toBeVisible();
+  await page.getByLabel('Delete on').fill(new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10));
+  await next(page);
+  await expect(question('Is everything right?')).toBeVisible();
+
   // What the server refuses can be corrected from here.
   await page.route('**/api/surveys', (route) =>
     route.fulfill({ status: 400, json: { error: { code: 'VALIDATION', message: 'x', details: [{ path: ['expiresAt'], message: 'x' }] } } }),
@@ -67,6 +85,10 @@ test('student: a draft survives reloading, and the summary leads back to each st
   const name = page.getByLabel('Name', { exact: true });
   await expect(code.or(name)).toBeVisible();
   if (await code.isVisible()) await next(page);
+  // Looking at a file does not go on to the next step.
+  await page.getByRole('button', { name: 'View', exact: true }).first().click();
+  await expect(page.getByRole('button', { name: 'Hide', exact: true })).toBeVisible();
+  await expect(page.getByText('Enter your name.')).toHaveCount(0);
   await next(page);
   await expect(page.getByText('Enter your name.')).toBeVisible();
   await name.fill('Ada Lovelace');
@@ -94,4 +116,56 @@ test('student: a draft survives reloading, and the summary leads back to each st
   await next(page);
   await expect(page.getByText('Grace Hopper', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Submit', exact: true })).toBeVisible();
+
+  // Going round the check with the browser's Back and Forward does not send an incomplete answer.
+  await page.getByRole('button', { name: 'Change: Name' }).click();
+  await name.fill('');
+  await page.goBack();
+  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await expect(page.getByText('Enter your name.')).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(page.getByTestId('demo-not-saved')).toHaveCount(0);
+
+  // A draft with more choices than allowed by now says what to do.
+  await name.fill('Ada Lovelace');
+  await page.waitForTimeout(300);
+  const key = `draft:${new URL(page.url()).pathname.split('/')[2]}`;
+  const { projects } = (await (await page.request.get(`/api/s/${key.slice(6)}/survey`)).json()) as { projects: { id: number }[] };
+  await page.addInitScript(
+    ([k, ranking]) => localStorage.setItem(k as string, JSON.stringify({ name: 'Ada', ranking, comment: '' })),
+    [key, projects.slice(0, 5).map((p) => p.id)] as const,
+  );
+  await page.reload();
+  await expect(code.or(name)).toBeVisible();
+  if (await code.isVisible()) await next(page);
+  await next(page);
+  await next(page);
+  await expect(page.getByText('Remove a few (5 of at most 4).')).toBeVisible();
+});
+
+test('an imported description can be cleared, and private results are not offered to the class', async ({ page }) => {
+  await page.route('**/api/surveys', (route) => route.continue({ headers: { ...route.request().headers(), 'x-client-ip': randomUUID() } }));
+  await page.goto('/new');
+  await page.getByLabel('Title', { exact: true }).fill('Private');
+  await next(page);
+  await page.getByRole('button', { name: 'Import from file' }).click();
+  const survey = { version: 1, survey: { title: 'Private', descriptionMd: 'Old text', resultsMode: 'private' }, options: [{ title: 'Robotics', capacity: 3 }] };
+  await page.getByLabel('Choose file').setInputFiles({ name: 'survey.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(survey)) });
+  await page.getByRole('button', { name: 'Apply 1 options' }).click();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  const description = page.getByLabel('Description', { exact: true });
+  await expect(description).toHaveValue('Old text');
+  await description.fill('');
+  await expect(description).toBeVisible();
+  await expect(description).toBeFocused();
+  await next(page);
+  await next(page);
+  await next(page);
+  await expect(page.getByText('Private', { exact: true })).toHaveCount(2); // title and visibility
+  await create(page);
+  await toDashboard(page);
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('link', { name: /Publish/ }).click();
+  await page.getByText('Results link for your class').click();
+  await expect(page.getByText(/^The results are set to “Private”/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copy message with link' })).toHaveCount(0);
 });

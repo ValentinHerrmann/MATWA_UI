@@ -25,15 +25,17 @@
 
   let preview = $state(false);
   let wanted = $state(untrack(() => mode === 'edit'));
-  // An import can bring a description along.
-  const shown = $derived(wanted || !!f.descriptionMd);
+  // An import can bring a description along; from then on the field stays, also while it is empty.
+  $effect(() => {
+    if (f.descriptionMd) wanted = true;
+  });
 </script>
 
 <div>
   <label class="label" for="sf-title">{t('field.title')}</label>
   <input id="sf-title" class="input py-2.5 text-lg" bind:value={f.title} required maxlength="200" placeholder={mode === 'create' ? t('create.titlePlaceholder') : ''} aria-invalid={invalid('title')} />
 </div>
-{#if shown}
+{#if wanted}
   <div>
     <div class="flex items-center justify-between">
       <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="sf-desc">{t('field.description')}</label><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>

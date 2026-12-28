@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, type Snippet } from 'svelte';
   import { goto } from '$app/navigation';
-  import type { AdminSurveyDto, CreatedSurveyDto, PublicConfigDto } from '@matwa/shared';
+  import { MAX_CAPACITY, type AdminSurveyDto, type CreatedSurveyDto, type PublicConfigDto } from '@matwa/shared';
   import { api, ApiError, uploadImage } from '$lib/api';
   import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
   import ImportDialog from '$components/ImportDialog.svelte';
@@ -105,6 +105,10 @@
   /** What is wrong in a step, and which fields; null if one can go on. */
   function problem(s: number): { text: string; fields: string[] } | null {
     if (s === NAME && !f.title.trim()) return { text: t('create.titleMissing'), fields: ['title'] };
+    if (s === OPTIONS) {
+      const bad = named.filter((p) => !Number.isInteger(p.capacity) || p.capacity < 1 || p.capacity > MAX_CAPACITY);
+      if (bad.length) return { text: t('create.badPlaces'), fields: bad.map((p) => `projects.${p.key}.capacity`) };
+    }
     if (s === RULES) {
       const [min, max] = [Number(f.minRank), Number(f.maxRank)];
       if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || min > max) return { text: t('create.badRanks'), fields: ['minRank', 'maxRank'] };
@@ -121,7 +125,7 @@
   async function showProblem(p: { text: string; fields: string[] }) {
     error = p.text;
     fieldErrors = p.fields;
-    if (p.fields.some((x) => !['title', 'minRank', 'maxRank', 'closesAt'].includes(x))) moreOpen = true;
+    if (p.fields.some((x) => !x.startsWith('projects') && !['title', 'minRank', 'maxRank', 'closesAt'].includes(x))) moreOpen = true;
     await tick();
     document.querySelector<HTMLElement>('section:not([hidden]) [aria-invalid="true"]')?.focus();
   }
@@ -129,16 +133,21 @@
     error = null;
     fieldErrors = [];
   };
-  /** Going back is always possible; going on only past steps that are fine. */
-  function goTo(to: number, opts: { returning?: boolean } = {}) {
+  /** Leads to the first step before `to` that is not fine; true if there is none. */
+  function fine(from: number, to: number): boolean {
     clearError();
-    for (let s = step; s < to; s++) {
+    for (let s = from; s < to; s++) {
       const p = problem(s);
       if (!p) continue;
-      if (s !== step) wizard.go(s);
-      return void showProblem(p);
+      if (s !== step) wizard.go(s, { returning: to === CHECK });
+      void showProblem(p);
+      return false;
     }
-    wizard.go(to, opts);
+    return true;
+  }
+  /** Going back is always possible; going on only past steps that are fine. */
+  function goTo(to: number, opts: { returning?: boolean } = {}) {
+    if (fine(step, to)) wizard.go(to, opts);
   }
   /** The step a field of the server's answer belongs to. */
   const stepOf = (path: string) => (/^(title|descriptionMd)/.test(path) ? NAME : path.startsWith('projects') ? OPTIONS : RULES);
@@ -309,11 +318,12 @@
     e.preventDefault();
     if (step !== CHECK) return goTo(wizard.returning ? CHECK : step + 1);
     if (imagesBusy) return;
-    clearError();
-    const payload = surveyPayload(f); // the steps before let nothing invalid through
+    // The browser's own Back and Forward change steps without checking them.
+    if (!fine(NAME, CHECK)) return;
+    const payload = surveyPayload(f);
     busy = true;
+    const submitted = projects.filter((p) => p.title.trim());
     try {
-      const submitted = projects.filter((p) => p.title.trim());
       created = await api.post('/api/surveys', {
         creationKey,
         turnstileToken,
@@ -330,7 +340,10 @@
       const ae = err as ApiError;
       error = tError(ae.code);
       if (ae.code === 'VALIDATION' && Array.isArray(ae.details)) {
-        fieldErrors = (ae.details as { path: (string | number)[] }[]).map((d) => d.path.join('.'));
+        fieldErrors = (ae.details as { path: (string | number)[] }[]).map((d) =>
+          // The server counts the options sent; here a row is known by its key.
+          d.path.map((x, i) => (i === 1 && d.path[0] === 'projects' ? (submitted[Number(x)]?.key ?? x) : x)).join('.'),
+        );
       }
       if (turnstileId && window.turnstile) {
         window.turnstile.reset(turnstileId);
@@ -447,8 +460,9 @@
                     bind:value={p.title}
                     maxlength="200"
                     aria-label={t('field.projectTitle')}
+                    aria-invalid={has(`projects.${p.key}.title`)}
                   />
-                  <input type="number" class="input !w-20" min="1" max="1000" bind:value={p.capacity} aria-label={t('field.capacity')} />
+                  <input type="number" class="input !w-20" min="1" max="1000" bind:value={p.capacity} aria-label={t('field.capacity')} aria-invalid={has(`projects.${p.key}.capacity`)} />
                   <button
                     type="button"
                     class="link w-20 text-center no-underline max-sm:order-last max-sm:w-full max-sm:text-left"
@@ -505,7 +519,7 @@
           {@render summary(t('field.title'), NAME, f.title)}
           {#snippet optionList()}
             {#if named.length}
-              {tCount('options', named.length)}, {tCount('places', named.reduce((n, p) => n + (Number(p.capacity) || 1), 0))}
+              {tCount('options', named.length)}, {tCount('places', named.reduce((n, p) => n + (Number(p.capacity) || 0), 0))}
               <span class="block text-sm text-neutral-600 dark:text-neutral-400">{named.slice(0, 5).map((p) => p.title).join(' · ')}{named.length > 5 ? ' …' : ''}</span>
             {:else}{t('create.sumNoOptions')}{/if}
           {/snippet}

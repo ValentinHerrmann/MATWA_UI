@@ -39,7 +39,7 @@
         {#if file.kind === 'other'}
           <span class="text-sm text-amber-800 dark:text-amber-300" title={t('files.unusualHint')}>{t('files.unusual')}</span>
         {:else}
-          <button class="link" onclick={toggle} aria-expanded={open}>{open ? t('common.hide') : t('files.view')}</button>
+          <button type="button" class="link" onclick={toggle} aria-expanded={open}>{open ? t('common.hide') : t('files.view')}</button>
         {/if}
         {#if file.kind === 'pdf'}
           <a class="link" href={href} target="_blank" rel="noopener noreferrer">{t('files.openTab')}</a>

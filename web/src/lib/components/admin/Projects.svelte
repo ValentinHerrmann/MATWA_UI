@@ -185,9 +185,8 @@
       },
     });
   }
-  async function setWithdrawn(p: ProjectDto, withdrawn: boolean) {
-    if (await run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn }))) editOpen = false;
-  }
+  /** The dialog stays open: it may hold edits that are not saved yet. */
+  const setWithdrawn = (p: ProjectDto, withdrawn: boolean) => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn }));
   /** The option in the edit dialog as it is stored; undefined for a new one. */
   const stored = $derived(survey.projects.find((p) => p.id === editing.id));
   async function applyImport(plan: ImportPlan) {
@@ -371,7 +370,7 @@
   {#snippet footer()}
     {#if stored && !ro}
       <span class="mr-auto flex items-center gap-1.5 max-sm:w-full">
-        {#if stored.withdrawn}<button class="btn-ghost" disabled={act.busy} onclick={() => setWithdrawn(stored, false)}>{t('projects.restore')}</button>{/if}
+        {#if stored.withdrawn}<span class="badge bg-neutral-200 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300" role="status">{t('projects.withdrawn')}</span><button class="btn-ghost" disabled={act.busy} onclick={() => setWithdrawn(stored, false)}>{t('projects.restore')}</button>{/if}
         {#if !stored.referenced}<button class="btn-ghost !text-red-700 dark:!text-red-400" disabled={act.busy} onclick={() => remove(stored)}>{t('common.delete')}</button>
         {:else if !stored.withdrawn}<button class="btn-ghost" disabled={act.busy} onclick={() => setWithdrawn(stored, true)}>{t('projects.withdraw')}</button>{/if}
         {#if stored.referenced}<InfoTip label={t('help.withdraw')} text={t('help.withdrawText')} />{/if}

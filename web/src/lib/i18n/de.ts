@@ -181,6 +181,7 @@ export const de = {
   'student.rankMissing': 'Wähle noch etwas aus ({n} von mindestens {min}).',
   'student.qName': 'Wer bist du?',
   'student.changeName': 'Name ändern',
+  'student.rankTooMany': 'Nimm noch etwas heraus ({n} von höchstens {max}).',
 
   'rank.yourRanking': 'Deine Reihenfolge',
   'rank.counter': '{n} gewählt (min. {min}, max. {max})',
@@ -685,6 +686,7 @@ export const de = {
   'publish.shareBefore': 'Zeigt das Ergebnis, sobald du es veröffentlichst',
   'publish.listTitle': 'Veröffentlichte Zuteilung',
   'publish.headNotYet': 'Noch nicht veröffentlicht',
+  'publish.private': 'Die Ergebnisse sind auf „Privat“ gestellt. Über den Link sieht deine Klasse deshalb nichts. Gib die Liste selbst weiter oder ändere die Sichtbarkeit in den Einstellungen.',
   'create.optionPlaceholder': 'Wahlmöglichkeit {n}',
   'create.addDescription': 'Beschreibung',
   'create.removeOption': 'Wahlmöglichkeit {n} entfernen',
@@ -714,6 +716,7 @@ export const de = {
   'create.sumResults': 'Ergebnisse sichtbar',
   'create.classLinks': 'Links für deine Klasse',
   'create.doneNext': 'Speichere jetzt deine Zugangsdaten',
+  'create.badPlaces': 'Plätze: Trage eine ganze Zahl von 1 bis 1000 ein.',
   'help.markdown': 'Was ist Markdown?',
   'help.markdownText': 'Markdown ist eine einfache Art, Text mit normalen Zeichen zu formatieren. Du musst es nicht verwenden, normaler Text funktioniert auch.\n\nSo sieht es aus (links tippst du, rechts das Ergebnis):',
   'help.markdownExample': '**fett**           → fett\n_kursiv_           → kursiv\n# Überschrift      → große Überschrift\n- Punkt            → Aufzählung\n1. Punkt           → nummerierte Liste\n[Text](https://…)  → Link',

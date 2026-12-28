@@ -183,6 +183,7 @@ export const en: Record<keyof typeof de, string> = {
   'student.rankMissing': 'Choose a few more ({n} of at least {min}).',
   'student.qName': 'Who are you?',
   'student.changeName': 'Change name',
+  'student.rankTooMany': 'Remove a few ({n} of at most {max}).',
 
   'rank.yourRanking': 'Your ranking',
   'rank.counter': '{n} chosen (min. {min}, max. {max})',
@@ -687,6 +688,7 @@ export const en: Record<keyof typeof de, string> = {
   'publish.shareBefore': 'Shows the result as soon as you publish it',
   'publish.listTitle': 'Published allocation',
   'publish.headNotYet': 'Not published yet',
+  'publish.private': 'The results are set to “Private”, so your class sees nothing through the link. Share the list yourself or change the visibility in the settings.',
   'create.optionPlaceholder': 'Option {n}',
   'create.addDescription': 'Description',
   'create.removeOption': 'Remove option {n}',
@@ -716,6 +718,7 @@ export const en: Record<keyof typeof de, string> = {
   'create.sumResults': 'Results visible',
   'create.classLinks': 'Links for your class',
   'create.doneNext': 'Now save your access details',
+  'create.badPlaces': 'Places: enter a whole number from 1 to 1000.',
   'help.markdown': 'What is Markdown?',
   'help.markdownText': 'Markdown is a simple way to format text with ordinary characters. You do not have to use it; plain text works too.\n\nThis is how it works (left: what you type, right: the result):',
   'help.markdownExample': '**bold**           → bold\n_italic_           → italic\n# Heading          → large heading\n- item             → bullet list\n1. item            → numbered list\n[text](https://…)  → link',

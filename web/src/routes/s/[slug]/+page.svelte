@@ -104,26 +104,32 @@
     s === NAME && !name.trim()
       ? t('student.nameMissing')
       : s === RANK && !enough
-        ? t('student.rankMissing', { n: ranking.length, min: survey?.minRank ?? 1 })
+        ? ranking.length > (survey?.maxRank ?? Infinity)
+          ? t('student.rankTooMany', { n: ranking.length, max: survey!.maxRank })
+          : t('student.rankMissing', { n: ranking.length, min: survey?.minRank ?? 1 })
         : null;
-  /** Going back is always possible; going on only past steps that are filled in. */
-  async function goTo(to: number, opts: { returning?: boolean } = {}) {
+  /** Leads to the first step before `to` that is not filled in; true if there is none. */
+  function complete(from: number, to: number): boolean {
     stepError = submitError = null;
-    for (let s = step; s < to; s++) {
+    for (let s = from; s < to; s++) {
       const p = problem(s);
       if (!p) continue;
-      if (s !== step) wizard.go(s);
+      if (s !== step) wizard.go(s, { returning: to === CHECK });
       stepError = p;
-      await tick();
-      if (s === NAME) document.getElementById('name')?.focus();
-      return;
+      if (s === NAME) void tick().then(() => document.getElementById('name')?.focus());
+      return false;
     }
-    wizard.go(to, opts);
+    return true;
+  }
+  /** Going back is always possible; going on only past steps that are filled in. */
+  function goTo(to: number, opts: { returning?: boolean } = {}) {
+    if (complete(step, to)) wizard.go(to, opts);
   }
   function onsubmit(e: SubmitEvent) {
     e.preventDefault();
-    if (step !== CHECK) void goTo(wizard.returning ? CHECK : step + 1);
-    else if (!busy) void submit();
+    if (step !== CHECK) goTo(wizard.returning ? CHECK : step + 1);
+    // The browser's own Back and Forward change steps without checking them.
+    else if (!busy && complete(NAME, CHECK)) void submit();
   }
 
   async function submit() {
@@ -229,7 +235,7 @@
       </div>
       {@render about()}
     {:else}
-      <Stepper {steps} current={step} label={t('create.steps')} onselect={(i) => void goTo(i)} />
+      <Stepper {steps} current={step} label={t('create.steps')} onselect={(i) => goTo(i)} />
       <form class="space-y-4" {onsubmit} novalidate>
         <div hidden={step !== NAME}>{@render about()}</div>
         <div class="card">
@@ -274,7 +280,7 @@
                   <dt class="text-sm text-neutral-600 dark:text-neutral-400">{t('student.name')}</dt>
                   <dd class="font-medium break-anywhere text-neutral-900 dark:text-white">{name.trim()}</dd>
                 </div>
-                <button type="button" class="link shrink-0" aria-label={`${t('common.change')}: ${t('student.name')}`} onclick={() => void goTo(NAME, { returning: true })}>{t('common.change')}</button>
+                <button type="button" class="link shrink-0" aria-label={`${t('common.change')}: ${t('student.name')}`} onclick={() => goTo(NAME, { returning: true })}>{t('common.change')}</button>
               </div>
               <div class="flex items-start justify-between gap-4 py-3">
                 <div class="min-w-0">
@@ -289,7 +295,7 @@
                     {/if}
                   </dd>
                 </div>
-                <button type="button" class="link shrink-0" aria-label={`${t('common.change')}: ${t('student.step2')}`} onclick={() => void goTo(RANK, { returning: true })}>{t('common.change')}</button>
+                <button type="button" class="link shrink-0" aria-label={`${t('common.change')}: ${t('student.step2')}`} onclick={() => goTo(RANK, { returning: true })}>{t('common.change')}</button>
               </div>
             </dl>
             {#if survey.commentEnabled}
@@ -304,13 +310,13 @@
               <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a>
             </p>
             {#if submitError}
-              <p class="alert-error" role="alert">{submitError}{#if nameTaken} <button type="button" class="ml-1 font-medium underline" onclick={() => void goTo(NAME, { returning: true })}>{t('student.changeName')}</button>{/if}</p>
+              <p class="alert-error" role="alert">{submitError}{#if nameTaken} <button type="button" class="ml-1 font-medium underline" onclick={() => goTo(NAME, { returning: true })}>{t('student.changeName')}</button>{/if}</p>
             {/if}
           </StepPanel>
 
           {#if stepError}<p class="alert-error mt-5" role="alert">{stepError}</p>{/if}
           <div class="mt-7 flex items-center justify-between gap-3">
-            {#if step > 0}<button type="button" class="btn-ghost -ml-3 !px-3" onclick={() => void goTo(step - 1)}><Icon name="back" class="h-4 w-4" /> {t('common.back')}</button>{:else}<span></span>{/if}
+            {#if step > 0}<button type="button" class="btn-ghost -ml-3 !px-3" onclick={() => goTo(step - 1)}><Icon name="back" class="h-4 w-4" /> {t('common.back')}</button>{:else}<span></span>{/if}
             <button class="btn-primary btn-lg" disabled={busy} onclick={ignoreDoubleClick}>{step !== CHECK ? t('common.next') : busy ? t('common.saving') : t('student.submit')}</button>
           </div>
         </div>

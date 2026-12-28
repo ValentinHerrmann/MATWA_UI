@@ -423,7 +423,13 @@ test('says so when a variant fails, and counts everybody like the saved result',
   const sections = page.getByRole('navigation', { name: 'Sections' });
   await sections.getByRole('link', { name: /Options/ }).click();
   await page.getByRole('button', { name: 'P1', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Withdraw', exact: true }).click();
+  // Withdrawing leaves the dialog and what was typed in it alone.
+  const option = page.getByRole('dialog');
+  await option.getByLabel('Description (optional, Markdown)').fill('Not saved yet');
+  await option.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await expect(option.getByRole('button', { name: 'Restore', exact: true })).toBeVisible();
+  await expect(option.getByLabel('Description (optional, Markdown)')).toHaveValue('Not saved yet');
+  await option.getByText('Close', { exact: true }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText('Withdrawn', { exact: true })).toBeVisible();
   await sections.getByRole('link', { name: /Allocate/ }).click();
