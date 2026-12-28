@@ -185,6 +185,7 @@
 
 <div class="space-y-4">
   <div class="flex flex-wrap items-center gap-2">
+    {#if subs.length}
     <input class="input w-full sm:max-w-64" type="search" placeholder={t('subs.filter')} bind:value={query} aria-label={t('subs.filter')} oninput={() => (limit = PAGE)} />
     <select class="input w-auto max-sm:flex-1" bind:value={filter} aria-label={t('subs.filterLabel')}>
       <option value="all">{t('subs.filter.all')}</option>
@@ -193,12 +194,13 @@
       <option value="comment">{t('subs.filter.comment')}</option>
       <option value="random">{t('subs.random')}</option>
     </select>
-    <span class="text-sm text-neutral-500 tabular-nums">{filtered.length === subs.length ? t('admin.submissionsCount', { n: subs.length }) : t('subs.showing', { shown: filtered.length, total: subs.length })}</span>
-    <div class="flex flex-wrap gap-2 max-sm:w-full sm:ml-auto">
+    {#if filtered.length !== subs.length}<span class="text-sm text-neutral-600 tabular-nums dark:text-neutral-400">{t('subs.showing', { shown: filtered.length, total: subs.length })}</span>{/if}
+    {/if}
+    <div class="flex flex-wrap gap-2 max-sm:w-full {subs.length ? 'sm:ml-auto' : ''}">
       {#if !ro}<button class="btn-secondary" onclick={() => (importOpen = true)} disabled={activeProjects.length === 0}>{t('subs.import')}</button>{/if}
       {#if !ro}<button class="btn-secondary" onclick={() => (missingOpen = true)}>{t('missing.open')}</button>{/if}
-      <ExportMenu items={exportItems} />
-      {#if !ro}<button class="btn-primary" onclick={openNew} disabled={activeProjects.length === 0}>+ {t('subs.add')}</button>{/if}
+      {#if subs.length}<ExportMenu items={exportItems} />{/if}
+      {#if !ro}<button class="btn-secondary" onclick={openNew} disabled={activeProjects.length === 0}>+ {t('subs.add')}</button>{/if}
     </div>
   </div>
 
@@ -216,9 +218,10 @@
   {/if}
   {#if act.error && !editOpen}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
+  {#if subs.length}
   <div class="sheet scroll-x">
     <table class="w-full text-left text-sm">
-      <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900/60">
+      <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-600 dark:text-neutral-400 dark:border-neutral-800 dark:bg-neutral-900/60">
         <tr>
           <th class="w-8 px-3 py-2.5"><input type="checkbox" checked={allShownSelected} onchange={toggleAll} aria-label={t('subs.selectAll')} /></th>
           <th class={th} aria-sort={ariaSort('name')}><button class="hover:underline" onclick={() => sortBy('name')}>{t('student.name')} {sortKey === 'name' ? (sortDir === 1 ? '↑' : '↓') : ''}</button></th>
@@ -238,7 +241,7 @@
             <td class="px-3 py-1.5"><input type="checkbox" checked={selected.has(s.id)} onchange={() => toggle(s.id)} aria-label={t('subs.select', { name: s.name })} /></td>
             <td class="max-w-56 px-3 py-1.5">
               <button class="block max-w-full truncate text-left font-medium text-brand-800 hover:underline dark:text-brand-200" onclick={() => openEdit(s)} title={t('subs.openRow', { name: s.name })}>{s.name}</button>
-              {#if s.comment}<span class="block max-w-full truncate text-xs text-neutral-500 italic" title={s.comment}>„{s.comment}“</span>{/if}
+              {#if s.comment}<span class="block max-w-full truncate text-xs text-neutral-600 dark:text-neutral-400" title={s.comment}>{s.comment}</span>{/if}
             </td>
             {#each Array(cols) as _, i (i)}
               {@const pid = s.ranking[i] ?? undefined}
@@ -248,12 +251,12 @@
             <td class="px-3 py-1.5 whitespace-nowrap">
               {#if isRandomEntry(s)}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('subs.random')}</span>{/if}
               {#if !s.locked}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{t('subs.unlocked')}</span>{/if}
-              {#if s.source === 'admin'}<span class="badge bg-neutral-100 text-neutral-600 dark:bg-neutral-800">{t('subs.byAdmin')}</span>{/if}
+              {#if s.source === 'admin'}<span class="badge bg-neutral-100 text-neutral-700 dark:text-neutral-300 dark:bg-neutral-800">{t('subs.byAdmin')}</span>{/if}
             </td>
-            <td class="px-3 py-1.5 whitespace-nowrap text-neutral-500">{formatDate(s.updatedAt, i18n.locale, survey.timezone)}</td>
+            <td class="px-3 py-1.5 whitespace-nowrap text-neutral-600 dark:text-neutral-400">{formatDate(s.updatedAt, i18n.locale, survey.timezone)}</td>
           </tr>
         {:else}
-          <tr><td colspan={cols + 5} class="px-4 py-8 text-center text-neutral-500">{subs.length ? t('subs.noMatch') : t('subs.empty')}</td></tr>
+          <tr><td colspan={cols + 5} class="px-4 py-8 text-center text-neutral-600 dark:text-neutral-400">{t('subs.noMatch')}</td></tr>
         {/each}
       </tbody>
     </table>
@@ -264,8 +267,6 @@
     </div>
   {/if}
   <p class="hint flex items-center gap-1.5">{t('subs.lockHint')} <InfoTip label={t('help.locked')} text={t('help.lockedText')} /></p>
-
-  {#if subs.length}
     <details class="mt-4">
       <summary class="link cursor-pointer no-underline">{t('demand.title')}</summary>
       <p class="hint mb-3">{t('demand.hint')}</p>

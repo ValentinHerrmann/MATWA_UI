@@ -1,17 +1,25 @@
 <script lang="ts">
-  import { onDestroy, onMount, tick } from 'svelte';
+  import { onDestroy, onMount, tick, type Snippet } from 'svelte';
   import { goto } from '$app/navigation';
-  import type { AdminSurveyDto, CreatedSurveyDto, PublicConfigDto } from '@matwa/shared';
+  import { MAX_CAPACITY, type AdminSurveyDto, type CreatedSurveyDto, type PublicConfigDto } from '@matwa/shared';
   import { api, ApiError, uploadImage } from '$lib/api';
   import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
   import ImportDialog from '$components/ImportDialog.svelte';
-  import { downloadText, formatBytes } from '$lib/format';
+  import { downloadText, formatBytes, formatDate } from '$lib/format';
   import { adminLink as buildAdminLink } from '$lib/links';
-  import { t, tError } from '$lib/i18n/index.svelte';
+  import { i18n, t, tCount, tError } from '$lib/i18n/index.svelte';
   import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
+  import { ignoreDoubleClick, Wizard } from '$lib/wizard.svelte';
   import CopyField from '$components/CopyField.svelte';
+  import Icon from '$components/Icon.svelte';
   import InfoTip from '$components/InfoTip.svelte';
-  import SurveyFields from '$components/SurveyFields.svelte';
+  import Fold from '$components/Fold.svelte';
+  import StepPanel from '$components/StepPanel.svelte';
+  import Stepper from '$components/Stepper.svelte';
+  import SurveyAccess from '$components/SurveyAccess.svelte';
+  import SurveyBasics from '$components/SurveyBasics.svelte';
+  import SurveyExtras from '$components/SurveyExtras.svelte';
+  import SurveyRules from '$components/SurveyRules.svelte';
   import MarkdownTextarea from '$components/MarkdownTextarea.svelte';
   import { blobUrls, removeImages, replaceUrls } from '$lib/markdownImages';
   import { fileHash } from '$lib/imageCompress';
@@ -19,7 +27,7 @@
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
   let f = $state(newSurveyForm());
-  type Row = { key: number; title: string; descriptionMd: string; capacity: number; files?: ImportFile[]; showDescription?: boolean };
+  type Row = { key: number; title: string; descriptionMd: string; capacity: number; files?: ImportFile[]; open?: boolean };
   // Stable row keys: removing a row must not shift another row's text field (and its running image uploads).
   let nextKey = 0;
   const emptyRow = (): Row => ({ key: nextKey++, title: '', descriptionMd: '', capacity: 1 });
@@ -79,12 +87,90 @@
 
   onMount(async () => {
     config = await api.get<PublicConfigDto>('/api/config');
-    if (config.turnstileSiteKey) loadTurnstile(config.turnstileSiteKey);
+  });
+
+  // ------------------------------------------------------------------ steps
+  const [NAME, OPTIONS, RULES, CHECK] = [0, 1, 2, 3];
+  const wizard = new Wizard(4);
+  const step = $derived(wizard.step);
+  const steps = $derived(
+    [t('create.stepName'), t('create.stepOptions'), t('create.stepRules'), t('create.stepCheck')].map((label, i) => ({
+      label,
+      done: i < wizard.reached && i !== step,
+      disabled: i > wizard.reached,
+    })),
+  );
+  let moreOpen = $state(false);
+
+  /** What is wrong in a step, and which fields; null if one can go on. */
+  function problem(s: number): { text: string; fields: string[] } | null {
+    if (s === NAME && !f.title.trim()) return { text: t('create.titleMissing'), fields: ['title'] };
+    if (s === OPTIONS) {
+      const bad = named.filter((p) => !Number.isInteger(p.capacity) || p.capacity < 1 || p.capacity > MAX_CAPACITY);
+      if (bad.length) return { text: t('create.badPlaces'), fields: bad.map((p) => `projects.${p.key}.capacity`) };
+    }
+    if (s === RULES) {
+      const [min, max] = [Number(f.minRank), Number(f.maxRank)];
+      if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || min > max) return { text: t('create.badRanks'), fields: ['minRank', 'maxRank'] };
+      const short = [...(f.accessCode.trim().length < 6 ? ['accessCode'] : []), ...(f.resultsMode === 'code' && f.resultsCode.trim().length < 6 ? ['resultsCode'] : [])];
+      if (short.length) return { text: t('create.badCode'), fields: short };
+      try {
+        surveyPayload(f);
+      } catch {
+        return { text: t('create.badDate'), fields: ['closesAt', 'expiresAt'] };
+      }
+    }
+    return null;
+  }
+  async function showProblem(p: { text: string; fields: string[] }) {
+    error = p.text;
+    fieldErrors = p.fields;
+    if (p.fields.some((x) => !x.startsWith('projects') && !['title', 'minRank', 'maxRank', 'closesAt'].includes(x))) moreOpen = true;
+    await tick();
+    document.querySelector<HTMLElement>('section:not([hidden]) [aria-invalid="true"]')?.focus();
+  }
+  const clearError = () => {
+    error = null;
+    fieldErrors = [];
+  };
+  /** Leads to the first step before `to` that is not fine; true if there is none. */
+  function fine(from: number, to: number): boolean {
+    clearError();
+    for (let s = from; s < to; s++) {
+      const p = problem(s);
+      if (!p) continue;
+      if (s !== step) wizard.go(s, { returning: to === CHECK });
+      void showProblem(p);
+      return false;
+    }
+    return true;
+  }
+  /** Going back is always possible; going on only past steps that are fine. */
+  function goTo(to: number, opts: { returning?: boolean } = {}) {
+    if (fine(step, to)) wizard.go(to, opts);
+  }
+  /** The step a field of the server's answer belongs to. */
+  const stepOf = (path: string) => (/^(title|descriptionMd)/.test(path) ? NAME : path.startsWith('projects') ? OPTIONS : RULES);
+
+  // The security check has to be visible when it is set up.
+  $effect(() => {
+    if (step === CHECK && config?.turnstileSiteKey && turnstileEl && turnstileId === undefined) loadTurnstile(config.turnstileSiteKey);
+  });
+
+  const ranksText = $derived(f.minRank === f.maxRank ? t('create.sumRanksExact', { n: f.minRank }) : t('create.sumRanks', { min: f.minRank, max: f.maxRank }));
+  const named = $derived(projects.filter((p) => p.title.trim()));
+  const dateText = $derived.by(() => {
+    try {
+      const at = surveyPayload(f).closesAt;
+      return at ? formatDate(at, i18n.locale, f.timezone) : t('overview.noDeadline');
+    } catch {
+      return '–';
+    }
   });
 
   function loadTurnstile(sitekey: string) {
     const render = () => {
-      if (!turnstileEl || !window.turnstile) return;
+      if (!turnstileEl || !window.turnstile || turnstileId !== undefined) return;
       turnstileId = window.turnstile.render(turnstileEl, {
         sitekey,
         action: 'create',
@@ -113,7 +199,6 @@
     const withVisibility = (x: ImportFile): ImportFile => ({ ...x, visibility: x.visibility ?? plan.visibility });
     const rows: Row[] = includedOptions(plan).map((o) => ({
       key: nextKey++,
-      showDescription: !!o.descriptionMd,
       title: o.title.trim(),
       descriptionMd: o.descriptionMd,
       capacity: Number(o.capacity) || 1,
@@ -231,19 +316,14 @@
 
   async function submit(e: SubmitEvent) {
     e.preventDefault();
+    if (step !== CHECK) return goTo(wizard.returning ? CHECK : step + 1);
     if (imagesBusy) return;
-    error = null;
-    fieldErrors = [];
-    let payload: ReturnType<typeof surveyPayload>;
-    try {
-      payload = surveyPayload(f);
-    } catch {
-      error = t('create.badDate');
-      return;
-    }
+    // The browser's own Back and Forward change steps without checking them.
+    if (!fine(NAME, CHECK)) return;
+    const payload = surveyPayload(f);
     busy = true;
+    const submitted = projects.filter((p) => p.title.trim());
     try {
-      const submitted = projects.filter((p) => p.title.trim());
       created = await api.post('/api/surveys', {
         creationKey,
         turnstileToken,
@@ -260,7 +340,10 @@
       const ae = err as ApiError;
       error = tError(ae.code);
       if (ae.code === 'VALIDATION' && Array.isArray(ae.details)) {
-        fieldErrors = (ae.details as { path: (string | number)[] }[]).map((d) => d.path.join('.'));
+        fieldErrors = (ae.details as { path: (string | number)[] }[]).map((d) =>
+          // The server counts the options sent; here a row is known by its key.
+          d.path.map((x, i) => (i === 1 && d.path[0] === 'projects' ? (submitted[Number(x)]?.key ?? x) : x)).join('.'),
+        );
       }
       if (turnstileId && window.turnstile) {
         window.turnstile.reset(turnstileId);
@@ -303,149 +386,186 @@
 <svelte:head><title>{t('create.title')} · {t('app.name')}</title></svelte:head>
 
 {#if created}
-  <div class="mx-auto max-w-3xl space-y-8">
-    <div>
-      <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{t('create.doneTitle')}</h1>
-      <p class="mt-1 text-neutral-700 dark:text-neutral-300">{t('create.doneText')}</p>
-    </div>
-    {#if uploadStatus}<p class="text-sm" role="status">{uploadStatus}</p>{/if}
-    {#if imagesFailed.length}
-      <div class="alert-error" role="alert">
-        <p>{t('markdown.pendingImagesFailed', { n: imagesFailed.length })}</p>
-        <ul class="mt-1 list-disc pl-5 text-sm">{#each imagesFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
+  <div class="mx-auto max-w-2xl space-y-4">
+    <section class="card space-y-5">
+      <div>
+        <h1 class="page-title">{t('create.doneTitle')}</h1>
+        <h2 class="mt-3 flex items-center gap-2 font-semibold text-neutral-900 dark:text-white">{t('create.doneNext')} <InfoTip label={t('help.adminLink')} text={t('help.adminLinkText')} /></h2>
+        <p class="mt-1">{t('create.saveWarning')}</p>
       </div>
-    {/if}
-    {#if uploadFailed.length}
-      <div class="alert-error" role="alert">
-        <p>{t('import.uploadFailed', { n: uploadFailed.length })}</p>
-        <ul class="mt-1 list-disc pl-5 text-sm">{#each uploadFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
-      </div>
-    {/if}
-    <section class="space-y-4 rounded-md border-2 border-amber-500 bg-white p-4 sm:p-6 dark:bg-neutral-900">
-      <h2 class="section-title flex items-center gap-2">{t('create.forYou')} <InfoTip label={t('help.adminLink')} text={t('help.adminLinkText')} /></h2>
-      <p class="text-neutral-800 dark:text-neutral-200">{t('create.saveWarning')}</p>
-      <button class="btn-primary btn-lg" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
+      {#if uploadStatus}<p class="text-sm" role="status">{uploadStatus}</p>{/if}
+      {#if imagesFailed.length}
+        <div class="alert-error" role="alert">
+          <p>{t('markdown.pendingImagesFailed', { n: imagesFailed.length })}</p>
+          <ul class="mt-1 list-disc pl-5 text-sm">{#each imagesFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
+        </div>
+      {/if}
+      {#if uploadFailed.length}
+        <div class="alert-error" role="alert">
+          <p>{t('import.uploadFailed', { n: uploadFailed.length })}</p>
+          <ul class="mt-1 list-disc pl-5 text-sm">{#each uploadFailed as x, i (i)}<li>{x.name}: {tError(x.code)}</li>{/each}</ul>
+        </div>
+      {/if}
+      <button class="{saved ? 'btn-secondary' : 'btn-primary'} btn-lg max-sm:w-full" onclick={downloadCredentials}>{t('create.downloadTxt')}</button>
       <CopyField label={t('create.adminLinkWithPin')} value={adminLinkWithPin} secret hint={t('create.adminLinkWithPinHint')} />
-      <details class="text-sm">
-        <summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('create.separately')}</summary>
-        <div class="mt-3 space-y-4">
+      <Fold title={t('create.separately')}>
+        <div class="space-y-4">
           <CopyField label={t('create.adminLink')} value={adminLink} secret hint={t('create.adminLinkHint')} />
           <CopyField label={t('create.pin')} value={created.pin} secret />
         </div>
-      </details>
+      </Fold>
+      <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-neutral-200 pt-5 dark:border-neutral-800">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
+          {t('create.confirmSaved')}
+        </label>
+        <button class="{saved ? 'btn-primary' : 'btn-secondary'} btn-lg max-sm:w-full" disabled={!saved || finishing} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')}</button>
+      </div>
     </section>
-    <section class="space-y-3">
-      <div class="section-head"><h2 class="section-title">{t('create.forStudents')}</h2></div>
-      <p class="text-neutral-700 dark:text-neutral-300">{t('create.forStudentsHint')}</p>
+    <Fold card title={t('create.classLinks')} value={t('create.forStudentsHint')}>
       <div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <CopyField label={t('create.studentLink')} value={studentLink} />
         <CopyField label={t('field.accessCode')} value={f.accessCode} />
         <CopyField label={t('create.resultsLink')} value={resultsLink} />
         {#if f.resultsMode === 'code'}<CopyField label={t('field.resultsCode')} value={f.resultsCode} />{/if}
       </div>
-    </section>
-    <div class="space-y-3 border-t border-neutral-300 pt-6 dark:border-neutral-700">
-      <label class="flex items-center gap-2">
-        <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
-        {t('create.confirmSaved')}
-      </label>
-      <button class="btn-primary btn-lg" disabled={!saved || finishing} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')} →</button>
-    </div>
+    </Fold>
   </div>
 {:else}
-  <form class="mx-auto max-w-3xl space-y-10" onsubmit={submit} novalidate>
-    <div>
-      <h1 class="text-2xl font-semibold text-neutral-900 sm:text-3xl dark:text-white">{t('create.title')}</h1>
-      <p class="mt-1 text-neutral-600 dark:text-neutral-400">{t('create.subtitle')}</p>
-      {#if config?.demo}<p class="mt-2 text-sm text-neutral-600 dark:text-neutral-400">{t('create.demoHint')} <a class="link" href="/demo">{t('create.demoLink')}</a></p>{/if}
-    </div>
+  <form class="mx-auto max-w-2xl space-y-5" onsubmit={submit} novalidate>
+    <Stepper {steps} current={step} label={t('create.steps')} onselect={(i) => goTo(i)} />
 
-    <SurveyFields bind:f mode="create" {projectCount} invalid={has} upload={holdImage} bind:busy={imageBusy.survey}>
-      {#snippet afterBasics()}
-      <section class="space-y-3">
-        <div class="section-head">
-          <h2 class="section-title">{t('create.projects')}</h2>
-          {#if config}<button type="button" class="link" onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
+    <div class="card">
+      <StepPanel active={step === NAME} title={t('create.qName')}>
+        <SurveyBasics bind:f mode="create" invalid={has} upload={holdImage} bind:busy={imageBusy.survey} />
+        {#if config?.creationKeyRequired}<p class="hint">{t('create.needKey')}</p>{/if}
+      </StepPanel>
+
+      <StepPanel active={step === OPTIONS} title={t('create.qOptions')}>
+        <!-- One line per option; description and files are behind "Details". -->
+        <div>
+          <div class="mb-1 flex gap-2 text-sm font-medium text-neutral-700 dark:text-neutral-300">
+            <span class="flex-1">{t('field.title')}</span>
+            <span class="flex w-20 items-center gap-1.5">{t('field.capacity')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></span>
+            <span class="w-20 max-sm:hidden"></span>
+            <span class="w-9"></span>
+          </div>
+          <ol class="space-y-2">
+            {#each projects as p, i (p.key)}
+              <li>
+                <div class="flex flex-wrap items-center gap-2">
+                  <input
+                    class="input min-w-0 flex-1"
+                    placeholder={t('create.optionPlaceholder', { n: i + 1 })}
+                    bind:value={p.title}
+                    maxlength="200"
+                    aria-label={t('field.projectTitle')}
+                    aria-invalid={has(`projects.${p.key}.title`)}
+                  />
+                  <input type="number" class="input !w-20" min="1" max="1000" bind:value={p.capacity} aria-label={t('field.capacity')} aria-invalid={has(`projects.${p.key}.capacity`)} />
+                  <button
+                    type="button"
+                    class="link w-20 text-center no-underline max-sm:order-last max-sm:w-full max-sm:text-left"
+                    aria-expanded={!!p.open}
+                    aria-label={t('create.rowDetails', { n: i + 1 })}
+                    onclick={() => (p.open = !p.open)}>{p.open ? t('common.less') : t('common.details')}{#if !p.open && p.files?.length}&nbsp;({p.files.length}){/if}</button
+                  >
+                  <button type="button" class="btn-ghost h-9 w-9 !p-0" onclick={() => removeRow(i)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
+                </div>
+                <!-- Stays mounted, so images still being added to the text are not lost. -->
+                <div class="mt-2 mb-4 space-y-3 rounded-lg bg-brand-50 p-3 dark:bg-neutral-800" hidden={!p.open}>
+                  <div>
+                    <span class="mb-1 flex items-center gap-1.5"><span class="label !mb-0">{t('field.projectDescription')}</span><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>
+                    <MarkdownTextarea class="input w-full font-mono" rows={3} ariaLabel={t('field.projectDescription')} bind:value={p.descriptionMd} upload={holdImage} bind:busy={imageBusy[`p${p.key}`]} />
+                  </div>
+                  {#if p.files?.length}
+                    <ul class="space-y-0.5 text-sm">
+                      {#each p.files as file, k (k)}
+                        <li class="flex items-center gap-2">
+                          <span class="min-w-0 truncate">{file.name}</span>
+                          <span class="shrink-0 text-neutral-600 dark:text-neutral-400">{formatBytes(file.data.byteLength)}</span>
+                          <button type="button" class="link !text-red-700 dark:!text-red-400" onclick={() => (p.files = p.files!.filter((_, x) => x !== k))}>{t('common.remove')}</button>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                  <button type="button" class="link" onclick={() => pickAttachments(i)}>+ {t('options.addAttachment')}</button>
+                </div>
+              </li>
+            {/each}
+          </ol>
         </div>
-        <p class="text-neutral-700 dark:text-neutral-300">{t('create.optionsIntro')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></p>
-        <ol class="sheet rows">
-          {#each projects as p, i (p.key)}
-            <li class="px-3 py-3 sm:px-4">
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span class="w-6 text-right font-serif text-lg font-semibold text-neutral-400 tabular-nums" aria-hidden="true">{i + 1}</span>
-                <input
-                  class="input min-w-0 flex-1 sm:min-w-48"
-                  placeholder={t('create.optionPlaceholder', { n: i + 1 })}
-                  bind:value={p.title}
-                  maxlength="200"
-                  aria-label={t('field.projectTitle')}
-                />
-                <label class="flex items-center gap-2 text-sm text-neutral-600 max-sm:order-last max-sm:pl-9 dark:text-neutral-400">
-                  {t('field.capacity')}
-                  <input type="number" class="input w-20" min="1" max="1000" bind:value={p.capacity} />
-                </label>
-                <button type="button" class="btn-ghost btn-sm text-neutral-400 hover:text-red-700" onclick={() => removeRow(i)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
-              </div>
-              <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 pl-9">
-                {#if !p.showDescription}
-                  <button type="button" class="link" onclick={() => (p.showDescription = true)}>+ {t('create.addDescription')}</button>
-                {/if}
-                <button type="button" class="link" onclick={() => pickAttachments(i)}>+ {t('options.addAttachment')}</button>
-                {#if p.showDescription}<span class="flex items-center gap-1.5 text-sm text-neutral-500">Markdown <InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>{/if}
-              </div>
-              {#if p.showDescription}
-                <MarkdownTextarea
-                  class="input mt-2 w-full font-mono sm:ml-9 sm:w-[calc(100%-2.25rem)]"
-                  rows={3}
-                  placeholder={t('field.projectDescription')}
-                  ariaLabel={t('field.projectDescription')}
-                  bind:value={p.descriptionMd}
-                  upload={holdImage}
-                  bind:busy={imageBusy[`p${p.key}`]}
-                />
-              {/if}
-              {#if p.files?.length}
-                <ul class="mt-2 space-y-0.5 text-sm sm:ml-9">
-                  {#each p.files as file, k (k)}
-                    <li class="flex items-center gap-2">
-                      <span class="min-w-0 truncate text-neutral-700 dark:text-neutral-300">{file.name}</span>
-                      <span class="text-neutral-500">· {formatBytes(file.data.byteLength)}</span>
-                      <button type="button" class="link !text-red-700 dark:!text-red-400" onclick={() => (p.files = p.files!.filter((_, x) => x !== k))}>{t('common.remove')}</button>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </li>
-          {/each}
-        </ol>
         <input bind:this={attachInput} type="file" multiple class="hidden" onchange={onAttach} aria-label={t('options.addAttachment')} />
         {#if attachWarning}<p class="alert-warn">{attachWarning}</p>{/if}
-        <div class="flex flex-wrap items-center gap-4">
-          <button type="button" class="btn-secondary" onclick={() => projects.push(emptyRow())}>+ {t('create.addProject')}</button>
-          <span class="text-sm text-neutral-500">{t('create.projectsLater')}</span>
+        <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <button type="button" class="btn-tonal" onclick={() => projects.push(emptyRow())}>+ {t('create.addProject')}</button>
+          {#if config}<button type="button" class="link" onclick={() => (importOpen = true)}>{t('import.button')}</button>{/if}
         </div>
         {#if pendingFiles}<p class="hint">{t('import.pendingFiles', { n: pendingFiles })}</p>{/if}
-      </section>
-      {/snippet}
-    </SurveyFields>
+      </StepPanel>
 
-    <section class="space-y-4 border-t border-neutral-300 pt-6 dark:border-neutral-700">
-      {#if config?.creationKeyRequired}
-        <div>
-          <label class="label" for="ck">{t('field.creationKey')}</label>
-          <input id="ck" type="password" class="input max-w-sm" bind:value={creationKey} autocomplete="off" />
-          <p class="hint">{t('field.creationKeyHint')}</p>
-        </div>
+      <StepPanel active={step === RULES} title={t('create.qRules')}>
+        <SurveyRules bind:f mode="create" invalid={has} />
+        <Fold title={t('create.more')} value={t('create.moreHint')} bind:open={moreOpen}>
+          <div class="space-y-5">
+            <SurveyAccess bind:f mode="create" invalid={has} />
+            <SurveyExtras bind:f invalid={has} />
+          </div>
+        </Fold>
+      </StepPanel>
+
+      <StepPanel active={step === CHECK} title={t('create.qCheck')}>
+        <dl class="rows border-y border-neutral-200 dark:border-neutral-800">
+          {@render summary(t('field.title'), NAME, f.title)}
+          {#snippet optionList()}
+            {#if named.length}
+              {tCount('options', named.length)}, {tCount('places', named.reduce((n, p) => n + (Number(p.capacity) || 0), 0))}
+              <span class="block text-sm text-neutral-600 dark:text-neutral-400">{named.slice(0, 5).map((p) => p.title).join(' · ')}{named.length > 5 ? ' …' : ''}</span>
+            {:else}{t('create.sumNoOptions')}{/if}
+          {/snippet}
+          {@render summary(t('create.projects'), OPTIONS, optionList)}
+          {@render summary(t('create.sumRanksLabel'), RULES, ranksText)}
+          {@render summary(t('student.deadline'), RULES, dateText)}
+          {@render summary(t('create.sumResults'), RULES, t(`resultsMode.${f.resultsMode}`))}
+        </dl>
+        {#if config?.creationKeyRequired}
+          <div>
+            <label class="label" for="ck">{t('field.creationKey')}</label>
+            <input id="ck" type="password" class="input max-w-sm" bind:value={creationKey} autocomplete="off" />
+            <p class="hint">{t('field.creationKeyHint')}</p>
+          </div>
+        {/if}
+        {#if config?.turnstileSiteKey}<div bind:this={turnstileEl}></div>{/if}
+        <p class="hint"><a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.createHint')}</a></p>
+      </StepPanel>
+
+      {#if error}
+        <p class="alert-error mt-5" role="alert">
+          {error}{#if step === CHECK && fieldErrors.length} <button type="button" class="ml-1 font-medium underline" onclick={() => { const fields = fieldErrors; const text = error!; wizard.go(stepOf(fields[0]!), { returning: true }); void showProblem({ text, fields }); }}>{t('common.change')}</button>{/if}
+        </p>
       {/if}
-      {#if config?.turnstileSiteKey}<div bind:this={turnstileEl}></div>{/if}
-      {#if error}<p class="alert-error" role="alert">{error}{#if fieldErrors.length} ({fieldErrors.join(', ')}){/if}</p>{/if}
-      <button class="btn-primary btn-lg max-sm:w-full" disabled={busy || imagesBusy || !f.title.trim() || (!!config?.turnstileSiteKey && !turnstileToken)}>
-        {busy ? t('common.saving') : t('create.submit')}
-      </button>
-      <p class="hint">{t('legal.createHint')} <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a></p>
-    </section>
+      <div class="mt-7 flex items-center justify-between gap-3">
+        {#if step > 0}<button type="button" class="btn-ghost -ml-3 !px-3" onclick={() => goTo(step - 1)}><Icon name="back" class="h-4 w-4" /> {t('common.back')}</button>
+        {:else if config?.demo}<a class="link" href="/demo">{t('home.demo')}</a>{:else}<span></span>{/if}
+        {#if step === CHECK}
+          <button class="btn-primary btn-lg" onclick={ignoreDoubleClick} disabled={busy || imagesBusy || (!!config?.turnstileSiteKey && !turnstileToken)}>{busy ? t('common.saving') : t('create.submit')}</button>
+        {:else}
+          <button class="btn-primary btn-lg" onclick={ignoreDoubleClick}>{t('common.next')}</button>
+        {/if}
+      </div>
+    </div>
   </form>
 {/if}
+
+{#snippet summary(label: string, to: number, value: string | Snippet)}
+  <div class="flex items-start justify-between gap-4 py-3">
+    <div class="min-w-0">
+      <dt class="text-sm text-neutral-600 dark:text-neutral-400">{label}</dt>
+      <dd class="font-medium break-anywhere text-neutral-900 dark:text-white">{#if typeof value === 'string'}{value}{:else}{@render value()}{/if}</dd>
+    </div>
+    <button type="button" class="link shrink-0" aria-label={`${t('common.change')}: ${label}`} onclick={() => goTo(to, { returning: true })}>{t('common.change')}</button>
+  </div>
+{/snippet}
 
 {#if config}
   <ImportDialog

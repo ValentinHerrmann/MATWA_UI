@@ -73,7 +73,7 @@
                     {@render icon(v.status)}
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-baseline justify-between gap-x-4">
-                        <span class="break-anywhere {v.status === 'waiting' || v.status === 'skipped' ? 'text-neutral-500 dark:text-neutral-400' : ''}">{nameOf(v)}</span>
+                        <span class="break-anywhere {v.status === 'waiting' || v.status === 'skipped' ? 'text-neutral-600 dark:text-neutral-400' : ''}">{nameOf(v)}</span>
                         <span class="text-sm text-neutral-600 tabular-nums dark:text-neutral-400">
                           {v.status === 'running' || v.status === 'done' ? time(v) : t(`alloc.live.status.${v.status}`)}
                         </span>

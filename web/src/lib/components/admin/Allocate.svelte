@@ -9,9 +9,11 @@
   import { copyText, downloadText, formatDate } from '$lib/format';
   import { isLocalAlgorithm, LOCAL_ALGORITHMS } from '$lib/localSolver';
   import { SolverLoadError, startSolver } from '$lib/solverClient';
+  import { leadAllocation, recommendedAllocation } from '$lib/allocationChoice';
   import { allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
+  import Fold from '../Fold.svelte';
   import InfoTip from '../InfoTip.svelte';
   import ProfileBar from '../ProfileBar.svelte';
   import CalcProgressPanel from './CalcProgress.svelte';
@@ -167,23 +169,16 @@
   );
 
   // ------------------------------------------------------------------ comparing
-  /** Fewest people without a place, then fewest placed on something they did not choose, then most first choices, then most second choices, …, then lowest average. */
-  function better(a: AllocationDto, b: AllocationDto): number {
-    if (a.stats.unmatched !== b.stats.unmatched) return a.stats.unmatched - b.stats.unmatched;
-    if (a.stats.unranked !== b.stats.unranked) return a.stats.unranked - b.stats.unranked;
-    const n = Math.max(a.stats.profile.length, b.stats.profile.length);
-    for (let i = 0; i < n; i++) {
-      const d = (b.stats.profile[i] ?? 0) - (a.stats.profile[i] ?? 0);
-      if (d) return d;
-    }
-    return (a.stats.averageRank ?? Infinity) - (b.stats.averageRank ?? Infinity) || b.id - a.id;
-  }
-  const recommended = $derived.by(() => {
-    const pool = allocations.filter((a) => !a.stale);
-    return (pool.length ? pool : allocations).slice().sort(better)[0] ?? null;
-  });
-  /** Shown at once: the recommended one, the published one and the teacher's own adjustments. Others are folded. */
-  const featured = $derived(allocations.filter((a) => a === recommended || a.published || (a.source === 'manual' && !a.stale)));
+  const recommended = $derived(recommendedAllocation(allocations));
+  /** Shown at once: the published one, the recommended one and the teacher's own adjustments, in this order. Others are folded. */
+  const featured = $derived(
+    allocations
+      .filter((a) => a === recommended || a.published || (a.source === 'manual' && !a.stale))
+      .sort((a, b) => Number(b.published) - Number(a.published) || Number(b === recommended) - Number(a === recommended)),
+  );
+  /** The one result the page is about; it is always one of the featured ones. */
+  const lead = $derived(leadAllocation(allocations, !ro));
+  const compared = $derived(featured.filter((a) => a !== lead));
   const others = $derived(allocations.filter((a) => !featured.includes(a)));
   let othersOpen = $state(false);
 
@@ -195,7 +190,7 @@
   const nameOf = (a: AllocationDto): string => allocationName(a, labels, t);
   const explain = (a: AllocationDto): string | null => {
     const kind = labels.get(a.id)?.kind;
-    return kind && kind !== 'other' && kind !== 'pasted' ? t(`alloc.kindText.${kind}`) : null;
+    return kind && kind !== 'other' && kind !== 'pasted' && kind !== 'manual' ? t(`alloc.kindText.${kind}`) : null;
   };
   const originText = (a: AllocationDto) => {
     if (a.source === 'manual') {
@@ -264,6 +259,11 @@
     issueIds = on ? new Set(Object.keys(editAssign).map(Number).filter((sid) => rankOf(sid, editAssign[sid] ?? null) !== 1)) : new Set();
     editOnlyIssues = on;
   }
+  function showDetail(a: AllocationDto) {
+    detail = a;
+    detailOpen = true;
+  }
+
   async function openEdit(a: AllocationDto) {
     edit.error = null;
     editBase = a;
@@ -311,59 +311,80 @@
     if (ok) editOpen = false;
     await data.reloadAllocations();
   }
+
+  /** What is calculated and recommended; while answers still come in, also what happens to the result. */
+  const howItWorks = $derived({
+    label: t('help.recommended'),
+    text: (survey.effectiveState === 'open' ? t('alloc.interim') + '\n\n' : '') + t('help.recommendedText'),
+  });
 </script>
 
-<div class="space-y-10">
-  <StepIntro kicker={t('steps.stepN', { n: 3 })} title={t('steps.allocate')} text={t('alloc.intro')}>
-    {#if survey.effectiveState === 'open'}<p class="mt-2 max-w-3xl text-neutral-700 dark:text-neutral-300">{t('alloc.interim')}</p>{/if}
-    {#snippet actions()}
-      <button class="btn-primary btn-lg" onclick={calculate} disabled={calc.busy || advanced.busy || !canCalculate}>
-        {calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
-      </button>
-      {#if ro}<span class="max-w-md text-sm text-neutral-600 dark:text-neutral-400">{t('demo.calculated')}</span>
-      {:else if !canCalculate}<span class="text-sm text-neutral-600 dark:text-neutral-400">{activeProjects.length ? t('alloc.needAnswers') : t('alloc.needOptions')}</span>{/if}
-    {/snippet}
-  </StepIntro>
-
-  {#if progress.startedAt !== null}<div bind:this={panel}><CalcProgressPanel {progress} /></div>{/if}
-  {#if ro}<p class="alert-info">{t('demo.compareHint')}</p>{/if}
-  {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
-  {#if randomIds.size}<p class="alert-info">{t('alloc.randomHint', { n: randomIds.size })}</p>{/if}
-  {#if noValid.length}
-    <p class="alert-warn">{t('matching.excludedHint', { names: noValid.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
+<div class="space-y-4">
+  {#if !lead}
+    <StepIntro headline={t('alloc.noResults')} text={canCalculate || ro ? t('alloc.intro') : t(activeProjects.length ? 'alloc.needAnswers' : 'alloc.needOptions')} help={howItWorks}>
+      {#snippet actions()}{@render calculateButton(true)}{/snippet}
+    </StepIntro>
   {/if}
-  {#if inst && instPeople > inst.totalCapacity}
-    <p class="alert-warn">{t('overview.capacityWarning', { n: instPeople - inst.totalCapacity })}</p>
-  {/if}
-  {#if main.error}<p class="alert-error" role="alert">{main.error}</p>{/if}
 
-  <section>
-    <div class="section-head">
-      <h3 class="section-title flex items-center gap-2">{t('alloc.resultsTitle')} <InfoTip label={t('help.recommended')} text={t('help.recommendedText')} /></h3>
-      {#if recommended && !recommended.stale && !recommended.published}<p class="text-sm text-neutral-600 dark:text-neutral-400">{t('alloc.resultsHint')}</p>{/if}
-    </div>
-    {#if allocations.length === 0}
-      <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.noResults')}</p>
-    {:else}
-      <ul class="sheet rows">
-        {#each featured as a (a.id)}{@render row(a)}{/each}
-      </ul>
-      {#if others.length}
-        <button class="link mt-3" aria-expanded={othersOpen} onclick={() => (othersOpen = !othersOpen)}>
-          {othersOpen ? t('alloc.hideOthers') : t('alloc.showOthers', { n: others.length })}
-        </button>
-        {#if othersOpen}
-          <ul class="sheet rows mt-3">
-            {#each others as a (a.id)}{@render row(a)}{/each}
-          </ul>
-        {/if}
+  {#if progress.startedAt !== null || calc.error || main.error || randomIds.size || noValid.length || (inst && instPeople > inst.totalCapacity)}
+    <div class="space-y-4">
+      {#if progress.startedAt !== null}<div bind:this={panel}><CalcProgressPanel {progress} /></div>{/if}
+      {#if calc.error}<p class="alert-error" role="alert">{calc.error}</p>{/if}
+      {#if randomIds.size}<p class="alert-info">{t('alloc.randomHint', { n: randomIds.size })}</p>{/if}
+      {#if noValid.length}
+        <p class="alert-warn">{t('matching.excludedHint', { names: noValid.map((e) => names.get(e.submissionId) ?? e.submissionId).join(', ') })}</p>
       {/if}
-    {/if}
-  </section>
+      {#if inst && instPeople > inst.totalCapacity}
+        <p class="alert-warn">{t('overview.capacityWarning', { n: instPeople - inst.totalCapacity })}</p>
+      {/if}
+      {#if main.error}<p class="alert-error" role="alert">{main.error}</p>{/if}
+    </div>
+  {/if}
 
-  <details class="group">
-    <summary class="cursor-pointer text-sm font-medium text-neutral-600 dark:text-neutral-400">{t('alloc.advanced')}</summary>
-    <div class="mt-4 space-y-4 border-l-2 border-neutral-300 pl-4 text-sm dark:border-neutral-700">
+  {#if lead}
+    {@const total = lead.stats.matched + lead.stats.unmatched}
+    <article class="card">
+        <p class="flex flex-wrap items-center gap-2">
+          <span class="font-semibold break-anywhere">{nameOf(lead)}</span>
+          {@render badges(lead)}
+        </p>
+        <h2 class="page-title mt-1">
+          {t('alloc.summary', { n: lead.stats.profile[0] ?? 0, total })}{#if lead.stats.unmatched}<span class="text-red-700 dark:text-red-400">{', '}{t('alloc.summaryUnmatched', { n: lead.stats.unmatched })}</span>{/if}
+        </h2>
+        <div class="mt-5"><ProfileBar large profile={lead.stats.profile} unmatched={lead.stats.unmatched} unranked={lead.stats.unranked} random={randomPlaced(lead)} {total} /></div>
+        {#if explain(lead)}<p class="mt-5 max-w-prose">{explain(lead)}</p>{/if}
+        {@render staleNote(lead)}
+        <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+          {#if lead.stale}{@render calculateButton(true)}{/if}
+          {#if !lead.published && !lead.stale}
+            <button class="{lead.stale ? 'btn-secondary' : 'btn-primary'} btn-lg max-sm:w-full" disabled={main.busy || lead.stale || ro} onclick={() => askPublish(lead)}>
+              {surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}
+            </button>
+          {/if}
+          <button class="btn-secondary btn-lg max-sm:w-full" onclick={() => showDetail(lead)}>{t('alloc.showList')}</button>
+          {@render quiet(lead)}
+        </div>
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+          <div>{@render origin(lead)}</div>
+          <div class="flex items-center gap-2">
+            {#if !lead.stale}{@render calculateButton(false)}{/if}
+            <InfoTip {...howItWorks} />
+          </div>
+        </div>
+    </article>
+  {/if}
+
+  {#if compared.length || others.length}
+    <Fold card title={t('alloc.others', { n: compared.length + others.length })} value={t('alloc.othersHint')} bind:open={othersOpen}>
+      {#if ro}<p class="max-w-prose text-sm text-neutral-600 dark:text-neutral-400">{t('demo.compareHint')}</p>{/if}
+      <ul class="rows">
+        {#each [...compared, ...others] as a (a.id)}{@render row(a)}{/each}
+      </ul>
+    </Fold>
+  {/if}
+
+  <Fold card title={t('alloc.advanced')}>
+    <div class="space-y-4 text-sm">
       <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.advancedHint')}</p>
       <div class="flex flex-wrap gap-2">
         <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || calc.busy || !activeProjects.length || !anyRanked}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
@@ -385,47 +406,67 @@
       {#if advanced.error}<p class="alert-error" role="alert">{advanced.error}</p>{/if}
       <p class="hint">{t('matching.privacy')}</p>
     </div>
-  </details>
+  </Fold>
 </div>
 
+<!-- The main action only while there is nothing up to date to publish; next to a fresh result it steps back. -->
+{#snippet calculateButton(first: boolean)}
+  <button class={first ? 'btn-primary btn-lg max-sm:w-full' : 'link'} onclick={calculate} disabled={calc.busy || advanced.busy || !canCalculate}>
+    {calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
+  </button>
+{/snippet}
+
+{#snippet badges(a: AllocationDto)}
+  {#if a === recommended && !a.stale}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('alloc.recommended')}</span>{/if}
+  {#if a.published}<span class="badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">{t('matching.published')}</span>{/if}
+  {#if a.stale}<span class="badge bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">{t('matching.stale')}</span>{/if}
+  {#if fresh.has(a.id)}<span class="badge bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">{t('alloc.new')}</span>{/if}
+{/snippet}
+
+{#snippet quiet(a: AllocationDto)}
+  <button class="link" disabled={a.stale || main.busy} onclick={() => openEdit(a)}>{t('matching.adjust')}</button>
+  {#if !a.published && !ro}<button class="link !text-red-700 dark:!text-red-400" disabled={main.busy} onclick={() => remove(a)}>{t('common.delete')}</button>{/if}
+{/snippet}
+
+{#snippet origin(a: AllocationDto)}
+  <p class="hint !mt-0" data-testid="alloc-origin">{originText(a)} · {time(a.createdAt)}</p>
+  {#if labels.get(a.id)?.sameAs}<p class="hint !mt-0">{t('alloc.sameAs', { name: nameOf(labels.get(a.id)!.sameAs!) })}</p>{/if}
+{/snippet}
+
+{#snippet staleNote(a: AllocationDto)}
+  {#if a.stale}
+    {@const changed = changedSince(a)}
+    <p class="mt-2 max-w-prose text-sm text-amber-900 dark:text-amber-300">
+      {changed ? t('alloc.staleChanged', { n: changed }) : t('alloc.staleOther')}
+      {#if a !== lead}<button class="link ml-1" disabled={calc.busy || advanced.busy || !canCalculate} onclick={calculate}>{t('alloc.recalculate')}</button>{/if}
+    </p>
+  {/if}
+{/snippet}
+
+<!-- One alternative: what it does on the left, its bar on the right, so that the bars line up for comparing. -->
 {#snippet row(a: AllocationDto)}
-  {@const total = a.stats.matched + a.stats.unmatched}
-  {@const changed = changedSince(a)}
-  <li class="px-4 py-4 sm:px-5 {a.stale ? 'border-l-4 border-l-amber-500 bg-amber-50/50 dark:bg-amber-950/20' : a === recommended ? 'border-l-4 border-l-brand-700 dark:border-l-brand-400' : ''}">
-    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div class="min-w-0">
-        <p class="flex flex-wrap items-center gap-2">
-          <span class="font-semibold break-anywhere text-neutral-900 dark:text-white">{nameOf(a)}</span>
-          {#if a === recommended && !a.stale}<span class="badge bg-brand-100 text-brand-800 dark:bg-brand-950 dark:text-brand-200">{t('alloc.recommended')}</span>{/if}
-          {#if a.published}<span class="badge bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">{t('matching.published')}</span>{/if}
-          {#if a.stale}<span class="badge bg-amber-100 text-amber-900 dark:bg-amber-950/50 dark:text-amber-300">{t('matching.stale')}</span>{/if}
-          {#if fresh.has(a.id)}<span class="badge bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">{t('alloc.new')}</span>{/if}
-        </p>
-        {#if explain(a)}<p class="text-sm text-neutral-700 dark:text-neutral-300">{explain(a)}</p>{/if}
-        <p class="text-xs text-neutral-500" data-testid="alloc-origin">{originText(a)} · {time(a.createdAt)}</p>
-        {#if labels.get(a.id)?.sameAs}<p class="text-xs text-neutral-500">{t('alloc.sameAs', { name: nameOf(labels.get(a.id)!.sameAs!) })}</p>{/if}
-      </div>
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button class="btn-secondary btn-sm" onclick={() => { detail = a; detailOpen = true; }}>{t('alloc.showList')}</button>
+  <li class="grid gap-x-12 gap-y-3 py-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div class="min-w-0">
+      <p class="flex flex-wrap items-center gap-2">
+        <span class="font-semibold break-anywhere text-neutral-900 dark:text-white">{nameOf(a)}</span>
+        {@render badges(a)}
+      </p>
+      {#if explain(a)}<p class="text-sm">{explain(a)}</p>{/if}
+      {@render origin(a)}
+      {@render staleNote(a)}
+    </div>
+    <div class="min-w-0 lg:pt-1.5">
+      <ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} random={randomPlaced(a)} total={a.stats.matched + a.stats.unmatched} />
+      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <button class="link" onclick={() => showDetail(a)}>{t('alloc.showList')}</button>
+        {@render quiet(a)}
         {#if !a.published}
-          <button class="{a === recommended && !a.stale ? 'btn-primary' : 'btn-secondary'} btn-sm" disabled={main.busy || a.stale || ro} onclick={() => askPublish(a)}>
+          <button class="btn-secondary btn-sm sm:ml-auto" disabled={main.busy || a.stale || ro} onclick={() => askPublish(a)}>
             {surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}
           </button>
         {/if}
-        <button class="link" disabled={a.stale || main.busy} onclick={() => openEdit(a)}>{t('matching.adjust')}</button>
-        {#if !a.published && !ro}<button class="link !text-red-700 dark:!text-red-400" disabled={main.busy} onclick={() => remove(a)}>{t('common.delete')}</button>{/if}
       </div>
     </div>
-    <p class="mt-2 text-neutral-800 dark:text-neutral-200">
-      {t('alloc.summary', { n: a.stats.profile[0] ?? 0, total })}{#if a.stats.unmatched}<span class="text-red-700 dark:text-red-400">{' · '}{t('alloc.summaryUnmatched', { n: a.stats.unmatched })}</span>{/if}
-    </p>
-    <div class="mt-2 max-w-xl"><ProfileBar profile={a.stats.profile} unmatched={a.stats.unmatched} unranked={a.stats.unranked} random={randomPlaced(a)} {total} /></div>
-    {#if a.stale}
-      <p class="mt-2 text-sm text-amber-900 dark:text-amber-300">
-        {changed ? t('alloc.staleChanged', { n: changed }) : t('alloc.staleOther')}
-        <button class="link ml-1" disabled={calc.busy || advanced.busy || !canCalculate} onclick={calculate}>{t('alloc.recalculate')}</button>
-      </p>
-    {/if}
   </li>
 {/snippet}
 
@@ -433,12 +474,12 @@
   {#if detail}
     <AllocationView allocation={detail} {subs} projects={survey.projects} title={survey.title} />
     <details class="mt-6 text-xs">
-      <summary class="cursor-pointer text-neutral-500">{t('alloc.technical')}</summary>
+      <summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('alloc.technical')}</summary>
       <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-        <div><dt class="text-neutral-500">{t('matching.algorithmName')}</dt><dd>{detail.algorithm}</dd></div>
-        <div><dt class="text-neutral-500">{t('matching.avgRank')}</dt><dd class="tabular-nums">{detail.stats.averageRank?.toFixed(2) ?? '–'}</dd></div>
-        <div class="min-w-0"><dt class="text-neutral-500">Seed</dt><dd class="font-mono break-all">{detail.seed}</dd></div>
-        {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div class="min-w-0"><dt class="text-neutral-500 break-all">{k}</dt><dd class="font-mono break-all">{v}</dd></div>{/each}
+        <div><dt class="text-neutral-600 dark:text-neutral-400">{t('matching.algorithmName')}</dt><dd>{detail.algorithm}</dd></div>
+        <div><dt class="text-neutral-600 dark:text-neutral-400">{t('matching.avgRank')}</dt><dd class="tabular-nums">{detail.stats.averageRank?.toFixed(2) ?? '–'}</dd></div>
+        <div class="min-w-0"><dt class="text-neutral-600 dark:text-neutral-400">Seed</dt><dd class="font-mono break-all">{detail.seed}</dd></div>
+        {#each Object.entries(detail.stats.matwa) as [k, v] (k)}<div class="min-w-0"><dt class="text-neutral-600 dark:text-neutral-400 break-all">{k}</dt><dd class="font-mono break-all">{v}</dd></div>{/each}
       </dl>
       {#if Object.keys(detail.stats.matwa).length && subs.some((s) => s.ranking.includes(null))}<p class="hint">{t('alloc.gapNote')}</p>{/if}
     </details>
@@ -462,7 +503,7 @@
         {@const load = editLoad.get(p.id) ?? 0}
         <li class="flex justify-between gap-2 border-b border-neutral-100 py-0.5 dark:border-neutral-800">
           <span class="truncate" title={p.title}>{p.title}</span>
-          <span class="shrink-0 tabular-nums {load > p.capacity ? 'font-semibold text-red-700 dark:text-red-400' : load === p.capacity ? 'text-emerald-700 dark:text-emerald-400' : 'text-neutral-500'}">{load}/{p.capacity}</span>
+          <span class="shrink-0 tabular-nums {load > p.capacity ? 'font-semibold text-red-700 dark:text-red-400' : load === p.capacity ? 'text-emerald-700 dark:text-emerald-400' : 'text-neutral-600 dark:text-neutral-400'}">{load}/{p.capacity}</span>
         </li>
       {/each}
     </ul>
@@ -478,13 +519,13 @@
         {@const r = rankOf(sid, editAssign[sid] ?? null)}
         <tr class="border-t border-neutral-100 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-2 max-sm:py-2 dark:border-neutral-800">
           <td class="py-1.5 pr-2 break-anywhere max-sm:p-0 max-sm:font-medium">{names.get(sid)}</td>
-          <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null && !randomIds.has(sid) ? 'text-red-600 dark:text-red-400' : 'text-neutral-500'}">{randomIds.has(sid) ? t('subs.random') : r === null ? '—' : t('matching.choiceN', { n: r })}</td>
+          <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null && !randomIds.has(sid) ? 'text-red-600 dark:text-red-400' : 'text-neutral-600 dark:text-neutral-400'}">{randomIds.has(sid) ? t('subs.random') : r === null ? '—' : t('matching.choiceN', { n: r })}</td>
           <td class="py-1.5 max-sm:col-span-2 max-sm:pt-1 max-sm:pb-0">
             <select class="input py-1 max-sm:py-2" bind:value={editAssign[sid]} aria-label={names.get(sid)}>
-              <option value={null}>— {t('alloc.withoutPlace')} —</option>
+              <option value={null}>{t('alloc.withoutPlace')}</option>
               {#each activeProjects as p (p.id)}
                 {@const pr = rankOf(sid, p.id)}
-                <option value={p.id}>{pr !== null ? `${pr}. · ` : ''}{p.title} ({editLoad.get(p.id) ?? 0}/{p.capacity})</option>
+                <option value={p.id}>{pr !== null ? `${pr}. ` : ''}{p.title} ({editLoad.get(p.id) ?? 0}/{p.capacity})</option>
               {/each}
             </select>
           </td>

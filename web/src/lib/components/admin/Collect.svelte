@@ -3,14 +3,15 @@
   import type { AdminData } from '$lib/adminData.svelte';
   import { api } from '$lib/api';
   import { formatDate } from '$lib/format';
-  import { i18n, t } from '$lib/i18n/index.svelte';
-  import { studentLink } from '$lib/links';
+  import { i18n, t, tCount } from '$lib/i18n/index.svelte';
+  import Icon from '../Icon.svelte';
   import SharePanel from './SharePanel.svelte';
   import StepIntro from './StepIntro.svelte';
   import Submissions from './Submissions.svelte';
   import type { Section } from './sections';
 
-  let { data, goto }: { data: AdminData; goto: (s: Section) => void } = $props();
+  /** `answers`: the list of all answers instead of the overview; it has an address of its own. */
+  let { data, goto, answers, showAnswers }: { data: AdminData; goto: (s: Section) => void; answers: boolean; showAnswers: (on: boolean) => void } = $props();
   const survey = $derived(data.survey!);
   const n = $derived(survey.counts.submissions);
   const options = $derived(survey.projects.filter((p) => !p.withdrawn));
@@ -24,26 +25,39 @@
       await data.reloadAll();
     }, reasonMessage('transition'));
 
+  const headline = $derived(n ? tCount('answers', n) : state === 'draft' ? t('collect.headDraft') : t('collect.headNone'));
   const text = $derived(
     state === 'draft'
       ? options.length
         ? t('collect.draft')
         : t('collect.draftNoOptions')
       : state === 'open'
-        ? t('collect.open', { n })
+        ? n
+          ? t('collect.open')
+          : t('collect.openNone')
         : state === 'deadline_passed'
-          ? t('collect.deadline', { n })
-          : t('collect.closed', { n }),
+          ? t('collect.deadline')
+          : t('collect.closed'),
   );
+  const latest = $derived(data.subs.reduce<(typeof data.subs)[number] | null>((a, s) => (!a || s.updatedAt > a.updatedAt ? s : a), null));
 </script>
 
-<div class="space-y-10">
-  <StepIntro kicker={t('steps.stepN', { n: 2 })} title={t('steps.collect')} {text}>
+{#if answers}
+  <div class="space-y-4">
+    <button class="btn-ghost -ml-3 !px-3" onclick={() => showAnswers(false)}><Icon name="back" class="h-4 w-4" /> {t('steps.collect')}</button>
+    <section class="card space-y-4 sm:!p-4">
+      <h2 class="page-title">{n ? tCount('answers', n) : t('collect.headNone')}</h2>
+      {@render tooMany()}
+      <Submissions {data} />
+    </section>
+  </div>
+{:else}
+<div class="space-y-4">
+  <StepIntro {headline} {text}>
     {#snippet actions()}
       {#if state === 'draft'}
         {#if options.length}
           <button class="btn-primary btn-lg" disabled={act.busy} onclick={() => transition('open')}>{t('overview.open')}</button>
-          <a class="link" href={studentLink(window.location.origin, survey.slug, survey.studentLinkKey)} target="_blank" rel="noopener">{t('collect.preview')} ↗</a>
         {:else}
           <button class="btn-primary btn-lg" onclick={() => goto('options')}>{t('next.addProjects')}</button>
         {/if}
@@ -55,25 +69,38 @@
         {#if state === 'closed'}<button class="link" disabled={act.busy} onclick={() => transition('open')}>{t('overview.reopen')}</button>{/if}
       {/if}
     {/snippet}
-    {#if survey.closesAt && (state === 'open' || state === 'draft')}
-      <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{t('collect.deadlineAt', { date: formatDate(survey.closesAt, i18n.locale, survey.timezone) })}</p>
-    {/if}
   </StepIntro>
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
-  <section>
-    <div class="section-head">
-      <h3 class="section-title">{t('collect.shareTitle')}</h3>
-    </div>
-    <p class="mb-4 text-neutral-700 dark:text-neutral-300">{state === 'draft' ? t('collect.shareDraft') : t('collect.shareHint')}</p>
-    <SharePanel {survey} reload={data.reloadSurvey} />
-  </section>
+  {@render tooMany()}
 
-  <section>
-    <div class="section-head">
-      <h3 class="section-title">{t('collect.answersTitle')} <span class="font-sans text-base font-normal text-neutral-500">({n})</span></h3>
-    </div>
-    {#if n > capacity && capacity > 0}<p class="alert-warn mb-4">{t('overview.capacityWarning', { n: n - capacity })}</p>{/if}
-    <Submissions {data} />
-  </section>
+  <div class="grid items-start gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+    <section class="card space-y-4">
+      <div>
+        <h3 class="section-title">{t('collect.shareTitle')}</h3>
+        <p class="mt-1 text-sm">{state === 'draft' ? `${t('collect.shareDraft')} ` : ''}{t('field.accessCode')}: <span class="font-mono font-semibold">{survey.accessCode}</span></p>
+      </div>
+      <SharePanel {survey} reload={data.reloadSurvey} due={state === 'open' && !n} />
+    </section>
+
+    <section class="card space-y-4">
+      <div>
+        <h3 class="section-title">{t('collect.answersTitle')}</h3>
+        <p class="mt-1 text-sm break-anywhere">{latest ? t('collect.latest', { name: latest.name, date: formatDate(latest.updatedAt, i18n.locale, survey.timezone) }) : t('collect.answersNone')}</p>
+      </div>
+      <a
+        class="btn-tonal"
+        href="?tab=collect&view=answers"
+        onclick={(e) => {
+          e.preventDefault();
+          showAnswers(true);
+        }}>{n ? t('collect.openAnswers') : t('collect.addAnswers')} <Icon name="next" class="h-4 w-4" /></a
+      >
+    </section>
+  </div>
 </div>
+{/if}
+
+{#snippet tooMany()}
+  {#if n > capacity && capacity > 0}<p class="alert-warn">{t('overview.capacityWarning', { n: n - capacity })}</p>{/if}
+{/snippet}

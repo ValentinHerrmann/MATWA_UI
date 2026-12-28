@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { create, next, toDashboard } from './helpers';
 
-const CREATION_KEY = process.env.E2E_CREATION_KEY ?? 'e2e-creation-key-123';
 // 1x1 red PNG
 const PNG_B64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
 
@@ -37,19 +37,20 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
   // Before the survey exists the image is held locally (blob:) and uploaded after creating.
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill('Images');
+  await page.getByRole('button', { name: '+ Description' }).click();
   const desc = page.getByLabel('Description', { exact: true });
   await desc.fill('Intro');
   await sendImage(desc, 'paste');
   await expect(desc).toHaveValue(/^Intro\n!\[bild-\d{8}-\d{6}\]\(blob:/);
+  await next(page);
   await page.getByRole('textbox', { name: 'Option title' }).first().fill('Robotics');
-  await page.getByRole('button', { name: '+ Description' }).first().click();
+  await page.getByRole('button', { name: 'Description and files for option 1' }).click();
   await sendImage(page.getByRole('textbox', { name: 'Description (optional, Markdown)' }), 'drop', 'Lageplan.png');
   await expect(page.getByRole('textbox', { name: 'Description (optional, Markdown)' })).toHaveValue(/^!\[Lageplan\]\(blob:/);
-  await page.getByLabel('Creation key').fill(CREATION_KEY);
-  await page.getByRole('button', { name: 'Create survey' }).click();
-  await expect(page.getByRole('heading', { name: 'Survey created' })).toBeVisible();
-  await page.getByLabel('I have saved my access details.').check();
-  await page.getByRole('button', { name: 'Go to dashboard' }).click();
+  await next(page);
+  await next(page);
+  await create(page);
+  await toDashboard(page);
   await expect(page.getByRole('heading', { name: 'Images' })).toBeVisible();
 
   // Survey description (Settings): the held image was uploaded and the link rewritten; paste one more.
@@ -179,7 +180,8 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
       return s.files.find((f: { uuid: string }) => f.uuid === uuid)?.projectId === opt?.id;
     })
     .toBe(true);
-  await expect(page.getByRole('row', { name: /Mit Bild/ }).getByRole('button', { name: 'Attach file' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Mit Bild/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Mit Bild/ }).getByRole('button', { name: /^Files:/ })).toHaveCount(0);
 
   // Closing a dialog while an image is still being shrunk must not leave the next dialog's Save disabled, and the
   // image must not be uploaded afterwards: nothing would delete it (counted at the end of this test).
@@ -207,6 +209,18 @@ test('images can be pasted and dropped into Markdown descriptions, robustly and 
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.evaluate(() => (window as unknown as { finishShrinking: () => void }).finishShrinking());
   await page.waitForFunction(() => (window as unknown as { shrunk: boolean }).shrunk);
+
+  // A code that is too short, in a folded section: saving opens it.
+  await page.getByRole('link', { name: /^Settings/ }).first().click();
+  const access = page.getByText('Access & results');
+  await access.click();
+  await page.getByLabel('Access code', { exact: true }).fill('');
+  await page.getByLabel('Access code', { exact: true }).pressSequentially('abc');
+  await access.click();
+  await expect(page.getByLabel('Access code', { exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByLabel('Access code', { exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
 
   // Settings: an image pasted and then discarded with "Reset" is deleted again.
   await page.getByRole('link', { name: /^Settings/ }).first().click();

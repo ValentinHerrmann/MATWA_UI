@@ -7,6 +7,7 @@
   import { t, tError } from '$lib/i18n/index.svelte';
   import FileViewer from '../FileViewer.svelte';
   import InfoTip from '../InfoTip.svelte';
+  import StepIntro from './StepIntro.svelte';
 
   let { survey, reload, config }: { survey: AdminSurveyDto; reload: () => Promise<void>; config: PublicConfigDto } = $props();
   let visibility = $state<FileVisibility>('both');
@@ -99,11 +100,11 @@
   }
 </script>
 
-<div class="space-y-8">
-  <section class="space-y-4">
-    <div class="section-head"><h2 class="section-title">{t('files.upload')}</h2></div>
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('files.intro')}</p>
-    {#if survey.demo}<p class="alert-info">{t('demo.filesReadonly')}</p>{:else}
+<div class="space-y-4">
+  <StepIntro headline={t('admin.tab.files')} text={survey.demo ? t('demo.filesReadonly') : t('files.intro')} />
+  {#if !survey.demo}
+  <section class="card space-y-4">
+    <h3 class="section-title">{t('files.upload')}</h3>
     <div class="grid gap-3 sm:grid-cols-2">
       <div>
         <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="vis">{t('files.visibility')}</label><InfoTip label={t('help.visibility')} text={t('help.visibilityText')} /></span>
@@ -124,7 +125,7 @@
     <div
       role="region"
       aria-label={t('files.upload')}
-      class="flex flex-wrap items-center justify-center gap-2 rounded-md border-2 border-dashed px-4 py-6 text-sm text-neutral-600 dark:text-neutral-400 {dragging
+      class="flex flex-wrap items-center justify-center gap-2 rounded-md border border-dashed px-4 py-6 text-sm text-neutral-600 dark:text-neutral-400 {dragging
         ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/30'
         : 'border-neutral-300 dark:border-neutral-700'}"
       ondragover={(e) => { e.preventDefault(); dragging = true; }}
@@ -135,7 +136,6 @@
       <button type="button" class="btn-secondary btn-sm" onclick={() => input?.click()}>{t('files.choose')}</button>
       <input bind:this={input} type="file" multiple class="hidden" onchange={onPick} aria-label={t('files.upload')} />
     </div>
-    {/if}
     <p class="hint">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>
     {#each queue as q, i (i)}
       <div class="text-sm">
@@ -144,16 +144,18 @@
       </div>
     {/each}
   </section>
+  {/if}
 
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
+  <section class="card">
   {#if survey.files.length === 0}
-    <p class="text-neutral-500">{t('files.empty')}</p>
+    <p class="text-neutral-600 dark:text-neutral-400">{t('files.empty')}</p>
   {:else}
     <!-- Phones: each file is a stacked block (name | size, then the two settings and actions full width). -->
     <div class="sheet scroll-x">
       <table class="w-full text-left text-sm max-sm:block">
-        <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-500 max-sm:hidden dark:border-neutral-800 dark:bg-neutral-900/60">
+        <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-600 dark:text-neutral-400 max-sm:hidden dark:border-neutral-800 dark:bg-neutral-900/60">
           <tr>
             <th class="px-3 py-2.5 font-medium">{t('files.name')}</th>
             <th class="px-3 py-2.5 text-right font-medium">{t('files.size')}</th>
@@ -179,7 +181,7 @@
                     <span aria-hidden="true" class="text-[10px]">{openPreview === f.uuid ? '▾' : '▸'}</span><span class="truncate">{f.filename}</span>
                   </button>
                 </td>
-                <td class="px-3 py-1.5 text-right whitespace-nowrap text-neutral-500 tabular-nums max-sm:p-0">{formatBytes(f.size)}</td>
+                <td class="px-3 py-1.5 text-right whitespace-nowrap text-neutral-600 dark:text-neutral-400 tabular-nums max-sm:p-0">{formatBytes(f.size)}</td>
                 <td class="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
                   <select class="input w-auto max-w-56 py-1 max-sm:w-full max-sm:max-w-none" disabled={survey.demo} value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
                     <option value="">{t('files.wholeSurvey')}</option>
@@ -209,4 +211,6 @@
       </table>
     </div>
   {/if}
+    {#if survey.demo}<p class="hint mt-3">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>{/if}
+  </section>
 </div>

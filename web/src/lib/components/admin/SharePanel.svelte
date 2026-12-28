@@ -6,9 +6,14 @@
   import { t } from '$lib/i18n/index.svelte';
   import { resultsLink, studentLink } from '$lib/links';
   import CopyField from '../CopyField.svelte';
+  import Fold from '../Fold.svelte';
+  import Icon from '../Icon.svelte';
 
-  /** The links for students: `survey` = where they answer, `results` = where they see the allocation. */
-  let { survey, reload, which = 'survey' }: { survey: AdminSurveyDto; reload: () => Promise<void>; which?: 'survey' | 'results' } = $props();
+  /**
+   * The links for students: `survey` = where they answer, `results` = where they see the allocation. `due`: sending the
+   * link is the next thing to do, so its button is the main one of the page.
+   */
+  let { survey, reload, which = 'survey', due = false }: { survey: AdminSurveyDto; reload: () => Promise<void>; which?: 'survey' | 'results'; due?: boolean } = $props();
   const origin = window.location.origin;
   const sLink = $derived(studentLink(origin, survey.slug, survey.studentLinkKey));
   const rLink = $derived(resultsLink(origin, survey.slug, survey.resultsLinkKey));
@@ -43,25 +48,32 @@
 <div class="space-y-4">
   {#if survey.legacyLinks.student || survey.legacyLinks.results}<p class="alert-warn">{t('overview.legacyLinks')}</p>{/if}
   {#if survey.keysFromUpgrade}<p class="alert-warn">{t('overview.keysFromUpgrade')}</p>{/if}
-  <div class="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-    {#if which === 'survey'}
-      <CopyField label={t('create.studentLink')} value={sLink} />
-      <CopyField label={t('field.accessCode')} value={survey.accessCode} />
-    {:else}
-      <CopyField label={t('create.resultsLink')} value={rLink} hint={t(`resultsMode.${survey.resultsMode}.hint`)} />
-      {#if survey.resultsMode === 'code' && survey.resultsCode}<CopyField label={t('field.resultsCode')} value={survey.resultsCode} />{/if}
-    {/if}
+  {#if which === 'results' && survey.resultsMode === 'private'}
+  <p class="alert-warn">{t('publish.private')}</p>
+  {:else}
+  <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
+    <button class={due ? 'btn-primary' : 'btn-tonal'} onclick={copyInvitation}><Icon name={copied ? 'check' : 'share'} class="h-4 w-4" />{copied ? t('common.copied') : t(which === 'survey' ? 'share.copyInvitation' : 'share.copyResults')}</button>
+    <!-- Once published, the page's main button already leads to the results. -->
+    {#if which === 'survey'}<a class="link" href={sLink} target="_blank" rel="noopener">{t('collect.preview')} ↗</a>
+    {:else if survey.status !== 'published'}<a class="link" href={rLink} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>{/if}
   </div>
-  <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-    <button class="btn-secondary" onclick={copyInvitation}>{copied ? t('common.copied') : t('share.copyInvitation')}</button>
-    <a class="link" href={which === 'survey' ? sLink : rLink} target="_blank" rel="noopener">{which === 'survey' ? t('collect.preview') : t('overview.viewResults')} ↗</a>
-  </div>
-  <p class="hint">{t('overview.linksHint')}</p>
-  <details class="text-sm">
-    <summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('share.leaked')}</summary>
-    <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('share.leakedHint')}</p>
-    <button class="btn-secondary btn-sm mt-2" disabled={survey.demo} onclick={() => rotateLink(which === 'survey' ? 'student' : 'results')}>
-      {which === 'survey' ? t('overview.rotateStudent') : t('overview.rotateResults')}
-    </button>
-  </details>
+  {/if}
+  <Fold title={t('share.fields')}>
+    <div class="space-y-4">
+      {#if which === 'survey'}
+        <CopyField label={t('create.studentLink')} value={sLink} hint={t('overview.linksHint')} />
+        <CopyField label={t('field.accessCode')} value={survey.accessCode} />
+      {:else}
+        <CopyField label={t('create.resultsLink')} value={rLink} hint={survey.resultsMode === 'code' ? t('overview.linksHint') : t(`resultsMode.${survey.resultsMode}.hint`)} />
+        {#if survey.resultsMode === 'code' && survey.resultsCode}<CopyField label={t('field.resultsCode')} value={survey.resultsCode} />{/if}
+      {/if}
+      <div class="border-t border-neutral-200 pt-4 text-sm dark:border-neutral-700">
+        <p class="font-medium">{t('share.leaked')}</p>
+        <p class="mt-1 text-neutral-600 dark:text-neutral-400">{t('share.leakedHint')}</p>
+        <button class="btn-secondary btn-sm mt-2" disabled={survey.demo} onclick={() => rotateLink(which === 'survey' ? 'student' : 'results')}>
+          {which === 'survey' ? t('overview.rotateStudent') : t('overview.rotateResults')}
+        </button>
+      </div>
+    </div>
+  </Fold>
 </div>

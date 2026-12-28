@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Browser } from '@playwright/test';
+import { create, fillOptions, next, openAnswers, toDashboard } from './helpers';
 
-const CREATION_KEY = process.env.E2E_CREATION_KEY ?? 'e2e-creation-key-123';
 const SHOTS = resolve(import.meta.dirname, '../screenshots');
 mkdirSync(SHOTS, { recursive: true });
 
@@ -15,21 +15,25 @@ test('random option: chosen by a student, added for missing students, drawn afte
 
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill('Class 9b');
-  for (const [i, [name, places]] of [['Robotics', 1], ['Compilers', 2], ['Databases', 2]].entries()) {
-    await page.getByRole('textbox', { name: 'Option title' }).nth(i).fill(String(name));
-    await page.getByRole('spinbutton').nth(i).fill(String(places));
-  }
+  await next(page);
+  await fillOptions(page, [
+    ['Robotics', 1],
+    ['Compilers', 2],
+    ['Databases', 2],
+  ]);
+  await next(page);
   await page.getByLabel('Minimum number of choices').fill('1');
   await page.getByLabel('Maximum number of choices').fill('2');
+  await page.getByText('More settings').click();
   const allowRandom = page.getByLabel('Students may choose a random option instead of ranking');
   await expect(allowRandom).not.toBeChecked();
   await allowRandom.check();
   const accessCode = await page.getByLabel('Access code', { exact: true }).inputValue();
-  await page.getByLabel('Creation key').fill(CREATION_KEY);
-  await page.getByRole('button', { name: 'Create survey' }).click();
+  await next(page);
+  await create(page);
+  await page.getByText('Links for your class').click();
   const link = new URL(await page.getByRole('textbox', { name: 'Survey link' }).inputValue());
-  await page.getByLabel('I have saved my access details.').check();
-  await page.getByRole('button', { name: 'Go to dashboard' }).click();
+  await toDashboard(page);
   await page.getByRole('button', { name: 'Start survey' }).click();
   await expect(page.getByRole('button', { name: 'Close survey' })).toBeVisible();
 
@@ -41,6 +45,7 @@ test('random option: chosen by a student, added for missing students, drawn afte
     await student.getByLabel('Access code').fill(accessCode);
     await student.getByRole('button', { name: 'Continue' }).click();
     await student.getByLabel('Name', { exact: true }).fill(name);
+    await next(student);
     if (pick) await student.getByRole('button', { name: `Add “${pick}”` }).click();
     else {
       await student.getByRole('radio', { name: /I want a random option/ }).check();
@@ -48,7 +53,7 @@ test('random option: chosen by a student, added for missing students, drawn afte
       await student.setViewportSize({ width: 390, height: 844 });
       await student.screenshot({ path: `${SHOTS}/student-random.png`, fullPage: true });
     }
-    await student.getByRole('button', { name: 'Review & submit' }).click();
+    await next(student);
     await student.getByRole('button', { name: 'Submit', exact: true }).click();
     await expect(student.getByText(`Thank you, ${name}!`)).toBeVisible();
     if (!pick) await expect(student.getByText(/^Random option: you will get one of the places/)).toBeVisible();
@@ -61,7 +66,7 @@ test('random option: chosen by a student, added for missing students, drawn afte
 
   // The class list knows five people: two answered under their own name, one with a typing mistake, two not at all.
   const nav = page.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await openAnswers(page);
   await expect(page.getByRole('row').filter({ hasText: 'Alan Turing' })).toContainText('Random option');
   await page.getByRole('button', { name: 'Add missing students' }).click();
   const dialog = page.getByRole('dialog');

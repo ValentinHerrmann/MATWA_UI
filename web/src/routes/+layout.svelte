@@ -15,15 +15,15 @@
 </script>
 
 <div class="flex min-h-screen flex-col">
-  <header class="no-print border-t-4 border-b border-t-brand-700 border-b-neutral-200 dark:border-t-brand-500 bg-white dark:border-b-neutral-800 dark:bg-neutral-900">
+  <header class="no-print bg-white dark:bg-neutral-900">
     <div class="flex w-full items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:gap-4 sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-3">
       <a href="/" class="flex min-w-0 items-center gap-2 text-neutral-900 sm:gap-3 dark:text-white">
         <img src="/favicon.svg" alt="" class="h-7 w-7 shrink-0" />
-        <span class="truncate font-serif text-lg font-semibold">{t('app.name')}</span>
+        <span class="truncate text-lg font-semibold">{t('app.name')}</span>
       </a>
       <div class="flex shrink-0 items-center gap-1 sm:gap-4">
       <button
-        class="flex h-10 w-10 items-center justify-center rounded sm:h-auto sm:w-auto sm:p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+        class="flex h-10 w-10 items-center justify-center rounded-full sm:h-auto sm:w-auto sm:p-1.5 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
         onclick={toggleTheme}
         aria-label={theme.dark ? t('app.toLight') : t('app.toDark')}
         title={theme.dark ? t('app.toLight') : t('app.toDark')}
@@ -40,7 +40,7 @@
           <button
             class="min-h-10 px-2 py-0.5 font-medium sm:min-h-0 sm:px-1 {i18n.locale === l
               ? 'text-brand-700 underline decoration-2 underline-offset-4 dark:text-brand-300'
-              : 'text-neutral-500 hover:text-neutral-900 dark:hover:text-white'}"
+              : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'}"
             aria-pressed={i18n.locale === l}
             onclick={() => setLocale(l)}>{l.toUpperCase()}</button
           >
@@ -54,7 +54,7 @@
       {@render children()}
     {/if}
   </main>
-  <footer class="no-print border-t border-neutral-200 bg-white text-xs text-neutral-500 dark:border-neutral-800 dark:bg-neutral-900">
+  <footer class="no-print text-xs text-neutral-600 dark:border-neutral-800 dark:text-neutral-400">
     <div class="flex w-full flex-wrap items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <span>{t('app.footer')}</span>
       <nav class="flex flex-wrap gap-x-4 gap-y-2" aria-label={t('legal.imprint')}>

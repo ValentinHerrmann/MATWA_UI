@@ -26,7 +26,7 @@
 
 <form class="space-y-3" onsubmit={unlock}>
   <label class="label" for="access-code">{label}</label>
-  <input id="access-code" class="input font-mono tracking-wider" bind:value={code} autocomplete="off" autocapitalize="characters" required />
+  <input id="access-code" class="input font-mono" bind:value={code} autocomplete="off" autocapitalize="characters" required />
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
   <button class="btn-primary w-full" disabled={act.busy || !code.trim()}>{submit}</button>
 </form>

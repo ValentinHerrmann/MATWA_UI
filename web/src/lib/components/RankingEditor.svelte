@@ -24,6 +24,7 @@
     disabled = false,
     showDetails = true,
     keepGaps = false,
+    stacked = false,
   }: {
     projects: Project[];
     ranking?: Ranking;
@@ -33,6 +34,8 @@
     showDetails?: boolean;
     /** Removing a choice leaves its rank empty (null) instead of moving the later choices up. */
     keepGaps?: boolean;
+    /** The chosen options always above the remaining ones, also on wide screens. */
+    stacked?: boolean;
   } = $props();
 
   /** A project, or an empty rank with a unique negative id. */
@@ -137,47 +140,45 @@
   }
 </script>
 
-<div class="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+<div class="grid gap-6 [&>*]:min-w-0 {stacked ? '' : 'lg:grid-cols-2'}">
   <!-- Ranked list -->
-  <section aria-labelledby="ranked-title" class="order-1 lg:order-2">
+  <section aria-labelledby="ranked-title" class="order-1 {stacked ? '' : 'lg:order-2'}">
     <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-      <h3 id="ranked-title" class="text-sm font-semibold tracking-wide text-neutral-500 uppercase">{t('rank.yourRanking')}</h3>
+      <h3 id="ranked-title" class="text-sm font-semibold">{t('rank.yourRanking')}</h3>
       <span class="text-xs {chosen < min ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}" aria-live="polite">
         {t('rank.counter', { n: chosen, min, max })}
       </span>
     </div>
     <ol
-      class="min-h-24 space-y-2 rounded-md border border-dashed p-2 transition {ranked.length === 0
-        ? 'border-neutral-300 dark:border-neutral-700'
-        : 'border-brand-300 bg-brand-50 dark:border-brand-800 dark:bg-brand-950/30'}"
+      class="min-h-24 space-y-2 {ranked.length ? '' : 'rounded-lg border border-dashed border-neutral-400 dark:border-neutral-600'}"
       use:dndzone={{ items: ranked, flipDurationMs: flipMs, type: 'projects', dragDisabled: disabled, dropFromOthersDisabled: full, dropTargetStyle: {} }}
       onconsider={considerRanked}
       onfinalize={finalizeRanked}
       aria-label={t('rank.yourRanking')}
     >
       {#each ranked as item, idx (item.id)}
-        <li animate:flip={{ duration: flipMs }} class="flex items-center gap-2 rounded-md border p-2 {isGap(item) ? 'border-dashed border-neutral-300 dark:border-neutral-600' : 'border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900'}">
-          <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-sm font-serif text-sm font-semibold {isGap(item) ? 'bg-neutral-200 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300' : 'bg-brand-700 text-white dark:bg-brand-500'}">{idx + 1}</span>
-          <span class="min-w-0 flex-1 cursor-grab text-sm break-anywhere hyphens-auto {isGap(item) ? 'text-neutral-500 italic' : 'font-medium'}">{title(item.id)}</span>
+        <li animate:flip={{ duration: flipMs }} class="flex items-center gap-3 rounded-lg border p-2 pl-3 {isGap(item) ? 'border-dashed border-neutral-400 dark:border-neutral-600' : 'border-brand-200 bg-brand-50 dark:border-neutral-700 dark:bg-neutral-800'}">
+          <span class="w-6 shrink-0 text-xl font-semibold tabular-nums {isGap(item) ? 'text-neutral-600 dark:text-neutral-400' : 'text-brand-700 dark:text-brand-300'}">{idx + 1}</span>
+          <span class="min-w-0 flex-1 cursor-grab break-anywhere hyphens-auto {isGap(item) ? 'text-neutral-600 dark:text-neutral-400' : 'font-medium'}">{title(item.id)}</span>
           <!-- Phones: ▲/▼ stacked, ✕ beside them, so the title keeps most of the row. -->
           <div class="grid shrink-0 grid-flow-col grid-rows-2 gap-0.5 sm:flex sm:gap-1">
             <button type="button" class="btn-ghost btn-sm max-sm:h-10 max-sm:w-10 max-sm:p-0" disabled={disabled || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: title(item.id) })}>▲</button>
             <button type="button" class="btn-ghost btn-sm max-sm:h-10 max-sm:w-10 max-sm:p-0" disabled={disabled || idx === ranked.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: title(item.id) })}>▼</button>
-            <button type="button" class="btn-ghost btn-sm row-span-2 text-red-600 max-sm:h-full max-sm:w-10 max-sm:p-0 dark:text-red-400" disabled={disabled} onclick={() => remove(item.id)} aria-label={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : t('rank.remove', { title: title(item.id) })} title={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : undefined}>✕</button>
+            <button type="button" class="btn-ghost btn-sm row-span-2 max-sm:h-full max-sm:w-10 max-sm:p-0" disabled={disabled} onclick={() => remove(item.id)} aria-label={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : t('rank.remove', { title: title(item.id) })} title={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : undefined}>✕</button>
           </div>
         </li>
       {/each}
       {#if ranked.length === 0}
-        <li class="px-3 py-6 text-center text-sm text-neutral-500">{t('rank.emptyHint')}</li>
+        <li class="px-3 py-6 text-center text-sm text-neutral-600 dark:text-neutral-400">{t('rank.emptyHint')}</li>
       {/if}
     </ol>
   </section>
 
   <!-- Available projects -->
-  <section aria-labelledby="available-title" class="order-2 lg:order-1">
-    <h3 id="available-title" class="mb-2 text-sm font-semibold tracking-wide text-neutral-500 uppercase">{t('rank.available')}</h3>
+  <section aria-labelledby="available-title" class="order-2 {stacked ? '' : 'lg:order-1'}">
+    <h3 id="available-title" class="mb-2 text-sm font-semibold">{t('rank.available')}</h3>
     <ul
-      class="min-h-24 space-y-2"
+      class="sheet rows min-h-24"
       use:dndzone={{ items: available, flipDurationMs: flipMs, type: 'projects', dragDisabled: disabled, dropTargetStyle: {} }}
       onconsider={considerAvailable}
       onfinalize={finalizeAvailable}
@@ -185,23 +186,23 @@
     >
       {#each available as item (item.id)}
         {@const p = byId.get(item.id)}
-        <li animate:flip={{ duration: flipMs }} class="rounded-md border border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900">
-          <div class="flex flex-wrap items-center gap-2 p-2">
-            <span class="min-w-0 flex-1 basis-36 cursor-grab pl-1 text-sm font-medium break-anywhere">{p?.title}</span>
+        <li animate:flip={{ duration: flipMs }} class="bg-white first:rounded-t-lg last:rounded-b-lg dark:bg-neutral-900">
+          <div class="flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-3">
+            <span class="min-w-0 flex-1 basis-36 cursor-grab text-sm break-anywhere">{p?.title}</span>
             <span class="ml-auto flex shrink-0 items-center gap-1">
             {#if showDetails && (p?.descriptionMd || p?.files?.length)}
               <button type="button" class="btn-ghost btn-sm max-sm:min-h-9" aria-expanded={!!expanded[item.id]} onclick={() => (expanded[item.id] = !expanded[item.id])}>
                 {expanded[item.id] ? t('common.less') : t('common.details')}
               </button>
             {/if}
-            <button type="button" class="btn-primary btn-sm max-sm:min-h-9" disabled={disabled || full} onclick={() => add(item.id)} aria-label={t('rank.add', { title: p?.title ?? '' })}>
+            <button type="button" class="btn-secondary btn-sm max-sm:min-h-9" disabled={disabled || full} onclick={() => add(item.id)} aria-label={t('rank.add', { title: p?.title ?? '' })}>
               + {t('rank.addShort')}
             </button>
             </span>
           </div>
           {#if expanded[item.id] && p}
             <div class="space-y-3 border-t border-neutral-200 px-3 py-3 dark:border-neutral-700">
-              {#if p.capacity}<p class="text-xs text-neutral-500">{t('rank.places', { n: p.capacity })}</p>{/if}
+              {#if p.capacity}<p class="text-xs text-neutral-600 dark:text-neutral-400">{t('rank.places', { n: p.capacity })}</p>{/if}
               {#if p.descriptionMd}<Markdown source={p.descriptionMd} />{/if}
               {#if withoutEmbedded(p.files ?? [], p.descriptionMd).length}<FileList files={withoutEmbedded(p.files ?? [], p.descriptionMd)} />{/if}
             </div>
@@ -209,7 +210,7 @@
         </li>
       {/each}
       {#if available.length === 0}
-        <li class="px-3 py-6 text-center text-sm text-neutral-500">{t('rank.allRanked')}</li>
+        <li class="px-3 py-6 text-center text-sm text-neutral-600 dark:text-neutral-400">{t('rank.allRanked')}</li>
       {/if}
     </ul>
     {#if full && available.length > 0}

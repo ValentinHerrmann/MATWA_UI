@@ -9,7 +9,6 @@
   let mdText = $state<string | null>(null);
   let mdError = $state(false);
   const href = $derived(`/api/files/${file.uuid}`);
-  const kindLabel = $derived(file.kind === 'pdf' ? 'PDF' : file.kind === 'markdown' ? 'MD' : (file.filename.split('.').pop() ?? '').slice(0, 4).toUpperCase() || 'FILE');
 
   async function toggle() {
     open = !open;
@@ -26,23 +25,28 @@
   }
 </script>
 
-<div class="rounded-md border border-neutral-200 dark:border-neutral-800">
-  <div class="flex flex-wrap items-center gap-2 px-3 py-2">
-    <span class="w-10 shrink-0 rounded-sm border border-neutral-300 py-px text-center font-mono text-[10px] font-semibold text-neutral-600 dark:border-neutral-700 dark:text-neutral-400" aria-hidden="true">{kindLabel}</span>
-    <span class="min-w-0 flex-1 basis-32 truncate text-sm font-medium" title={file.filename}>{file.filename}</span>
-    <span class="shrink-0 text-xs text-neutral-500">{formatBytes(file.size)}</span>
-    {#if file.missing}
-      <span class="badge text-red-700 dark:text-red-400">{t('files.missing')}</span>
-    {:else if file.kind === 'other'}
-      <span class="badge text-amber-800 dark:text-amber-300" title={t('files.unusualHint')}>{t('files.unusual')}</span>
-      <a class="btn-secondary btn-sm" href="{href}?download=1" download={file.filename}>{t('files.download')}</a>
-    {:else}
-      <button class="btn-secondary btn-sm" onclick={toggle} aria-expanded={open}>{open ? t('common.hide') : t('files.view')}</button>
-      {#if file.kind === 'pdf'}
-        <a class="btn-ghost btn-sm" href={href} target="_blank" rel="noopener noreferrer">{t('files.openTab')}</a>
+<!-- Name first, actions always on the line below, so that a list of files lines up. -->
+<div>
+  <div class="px-4 py-3">
+    <p class="flex items-baseline justify-between gap-3">
+      <span class="min-w-0 truncate text-sm font-medium" title={file.filename}>{file.filename}</span>
+      <span class="shrink-0 text-xs text-neutral-600 dark:text-neutral-400">{formatBytes(file.size)}</span>
+    </p>
+    <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+      {#if file.missing}
+        <span class="text-sm text-red-700 dark:text-red-400">{t('files.missing')}</span>
+      {:else}
+        {#if file.kind === 'other'}
+          <span class="text-sm text-amber-800 dark:text-amber-300" title={t('files.unusualHint')}>{t('files.unusual')}</span>
+        {:else}
+          <button type="button" class="link" onclick={toggle} aria-expanded={open}>{open ? t('common.hide') : t('files.view')}</button>
+        {/if}
+        {#if file.kind === 'pdf'}
+          <a class="link" href={href} target="_blank" rel="noopener noreferrer">{t('files.openTab')}</a>
+        {/if}
+        <a class="link" href="{href}?download=1" download={file.filename}>{t('files.download')}</a>
       {/if}
-      <a class="btn-ghost btn-sm" href="{href}?download=1" download={file.filename}>{t('files.download')}</a>
-    {/if}
+    </div>
   </div>
   {#if open}
     <div class="border-t border-neutral-200 p-3 dark:border-neutral-800">
@@ -52,7 +56,7 @@
       {:else if mdError}
         <p class="alert-error">{t('files.loadError')}</p>
       {:else if mdText === null}
-        <p class="text-sm text-neutral-500">{t('common.loading')}</p>
+        <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
       {:else}
         <Markdown source={mdText} />
       {/if}

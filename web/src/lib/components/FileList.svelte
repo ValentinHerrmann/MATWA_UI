@@ -5,7 +5,7 @@
 </script>
 
 {#if files.length}
-  <div class="space-y-2">
+  <div class="sheet rows">
     {#each files as f (f.uuid)}
       <FileViewer file={f} />
     {/each}

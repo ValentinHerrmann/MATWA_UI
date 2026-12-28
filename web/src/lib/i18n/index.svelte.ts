@@ -40,6 +40,11 @@ export function t(key: MessageKey, params: Record<string, string | number> = {})
   return msg.replace(/\{(\w+)\}/g, (_, k: string) => (k in params ? String(params[k]) : `{${k}}`));
 }
 
+/** A counted noun, e.g. "1 answer" / "28 answers". */
+export function tCount(noun: 'options' | 'places' | 'answers', n: number): string {
+  return n === 1 ? t(`count.${noun}.one`) : t(`count.${noun}`, { n });
+}
+
 /** Translate an API error code, falling back to the generic message. */
 export function tError(code: string | undefined): string {
   const key = `error.${code}` as MessageKey;

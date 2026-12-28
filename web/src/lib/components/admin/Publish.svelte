@@ -6,6 +6,7 @@
   import { i18n, t } from '$lib/i18n/index.svelte';
   import { resultsLink } from '$lib/links';
   import { allocationLabels, allocationName } from '$lib/allocationNames';
+  import Fold from '../Fold.svelte';
   import AllocationView from './AllocationView.svelte';
   import SharePanel from './SharePanel.svelte';
   import StepIntro from './StepIntro.svelte';
@@ -30,15 +31,14 @@
   }
 </script>
 
-<div class="space-y-10">
+<div class="space-y-4">
   <StepIntro
-    kicker={t('steps.stepN', { n: 4 })}
-    title={t('steps.publish')}
-    text={isPublished ? t('publish.done', { date: formatDate(survey.publishedAt ?? 0, i18n.locale, survey.timezone) }) : t('publish.notYet')}
+    headline={isPublished ? t('results.publishedAt', { date: formatDate(survey.publishedAt ?? 0, i18n.locale, survey.timezone) }) : t('publish.headNotYet')}
+    text={isPublished ? '' : t('publish.notYet')}
   >
     {#snippet actions()}
       {#if isPublished}
-        <a class="btn-primary btn-lg" href={resultsLink(window.location.origin, survey.slug, survey.resultsLinkKey)} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>
+        {#if survey.resultsMode !== 'private'}<a class="btn-primary btn-lg" href={resultsLink(window.location.origin, survey.slug, survey.resultsLinkKey)} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>{/if}
         <button class="link" onclick={unpublish}>{t('matching.unpublish')}</button>
       {:else}
         <button class="btn-primary btn-lg" onclick={() => goto('allocate')}>{t('publish.toAllocate')}</button>
@@ -52,17 +52,20 @@
     </p>
   {/if}
 
-  <section>
-    <div class="section-head"><h3 class="section-title">{t('publish.shareTitle')}</h3></div>
-    <p class="mb-4 text-neutral-700 dark:text-neutral-300">{isPublished ? t('publish.shareHint') : t('publish.shareBefore')}</p>
-    <SharePanel {survey} reload={data.reloadSurvey} which="results" />
-  </section>
+  {#if isPublished}
+    <section class="card space-y-4">
+      <h3 class="section-title">{t('publish.shareTitle')}</h3>
+      <SharePanel {survey} reload={data.reloadSurvey} which="results" />
+    </section>
+  {:else}
+    <Fold card title={t('publish.shareTitle')} value={t(survey.resultsMode === 'private' ? 'resultsMode.private.hint' : 'publish.shareBefore')}><SharePanel {survey} reload={data.reloadSurvey} which="results" /></Fold>
+  {/if}
 
   {#if published}
-    <section>
+    <section class="card">
       <div class="section-head">
         <h3 class="section-title">{t('publish.listTitle')}</h3>
-        <span class="text-sm text-neutral-500">{allocationName(published, allocationLabels(data.allocations), t)}</span>
+        <span class="text-sm text-neutral-600 dark:text-neutral-400">{allocationName(published, allocationLabels(data.allocations), t)}</span>
       </div>
       <AllocationView allocation={published} subs={data.subs} projects={survey.projects} title={survey.title} print />
     </section>
