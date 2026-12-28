@@ -13,6 +13,7 @@
   import { allocationLabels, allocationName } from '$lib/allocationNames';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
   import Modal from '../Modal.svelte';
+  import Fold from '../Fold.svelte';
   import InfoTip from '../InfoTip.svelte';
   import ProfileBar from '../ProfileBar.svelte';
   import CalcProgressPanel from './CalcProgress.svelte';
@@ -310,12 +311,17 @@
     if (ok) editOpen = false;
     await data.reloadAllocations();
   }
+
+  /** What is calculated and recommended; while answers still come in, also what happens to the result. */
+  const howItWorks = $derived({
+    label: t('help.recommended'),
+    text: (survey.effectiveState === 'open' ? t('alloc.interim') + '\n\n' : '') + t('help.recommendedText'),
+  });
 </script>
 
-<div class="space-y-12">
+<div class="space-y-4">
   {#if !lead}
-    <StepIntro headline={t('alloc.noResults')} text={t('alloc.intro')}>
-      {@render interim()}
+    <StepIntro headline={t('alloc.noResults')} text={canCalculate || ro ? t('alloc.intro') : t(activeProjects.length ? 'alloc.needAnswers' : 'alloc.needOptions')} help={howItWorks}>
       {#snippet actions()}{@render calculateButton(true)}{/snippet}
     </StepIntro>
   {/if}
@@ -337,8 +343,7 @@
 
   {#if lead}
     {@const total = lead.stats.matched + lead.stats.unmatched}
-    <div class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
-      <article class="min-w-0">
+    <article class="card">
         <p class="flex flex-wrap items-center gap-2">
           <span class="font-semibold break-anywhere">{nameOf(lead)}</span>
           {@render badges(lead)}
@@ -350,51 +355,36 @@
         {#if explain(lead)}<p class="mt-5 max-w-prose">{explain(lead)}</p>{/if}
         {@render staleNote(lead)}
         <div class="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
-          {#if !lead.published}
-            <button class="btn-primary btn-lg max-sm:w-full" disabled={main.busy || lead.stale || ro} onclick={() => askPublish(lead)}>
+          {#if lead.stale}{@render calculateButton(true)}{/if}
+          {#if !lead.published && !lead.stale}
+            <button class="{lead.stale ? 'btn-secondary' : 'btn-primary'} btn-lg max-sm:w-full" disabled={main.busy || lead.stale || ro} onclick={() => askPublish(lead)}>
               {surveyOpen ? t('alloc.closeAndPublish') : t('matching.publish')}
             </button>
           {/if}
           <button class="btn-secondary btn-lg max-sm:w-full" onclick={() => showDetail(lead)}>{t('alloc.showList')}</button>
           {@render quiet(lead)}
         </div>
-        {@render origin(lead)}
-      </article>
-      <aside class="panel space-y-3 self-start text-sm">
-        <p>{t('alloc.intro')}</p>
-        {@render interim()}
-        {@render calculateButton(false)}
-      </aside>
-    </div>
+        <div class="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-neutral-200 pt-4 dark:border-neutral-800">
+          <div>{@render origin(lead)}</div>
+          <div class="flex items-center gap-2">
+            {#if !lead.stale}{@render calculateButton(false)}{/if}
+            <InfoTip {...howItWorks} />
+          </div>
+        </div>
+    </article>
   {/if}
 
   {#if compared.length || others.length}
-    <section>
-      <div class="section-head">
-        <h3 class="section-title flex items-center gap-2">{t('alloc.resultsTitle')} <InfoTip label={t('help.recommended')} text={t('help.recommendedText')} /></h3>
-      </div>
-      {#if ro}<p class="mb-3 max-w-prose text-sm text-neutral-600 dark:text-neutral-400">{t('demo.compareHint')}</p>{/if}
-      {#if compared.length}
-        <ul class="rows border-y border-neutral-200 dark:border-neutral-800">
-          {#each compared as a (a.id)}{@render row(a)}{/each}
-        </ul>
-      {/if}
-      {#if others.length}
-        <button class="link mt-3" aria-expanded={othersOpen} onclick={() => (othersOpen = !othersOpen)}>
-          {othersOpen ? t('alloc.hideOthers') : t('alloc.showOthers', { n: others.length })}
-        </button>
-        {#if othersOpen}
-          <ul class="rows mt-3 border-y border-neutral-200 dark:border-neutral-800">
-            {#each others as a (a.id)}{@render row(a)}{/each}
-          </ul>
-        {/if}
-      {/if}
-    </section>
+    <Fold card title={t('alloc.others', { n: compared.length + others.length })} value={t('alloc.othersHint')} bind:open={othersOpen}>
+      {#if ro}<p class="max-w-prose text-sm text-neutral-600 dark:text-neutral-400">{t('demo.compareHint')}</p>{/if}
+      <ul class="rows">
+        {#each [...compared, ...others] as a (a.id)}{@render row(a)}{/each}
+      </ul>
+    </Fold>
   {/if}
 
-  <details class="group">
-    <summary class="cursor-pointer text-sm font-medium text-neutral-600 dark:text-neutral-400">{t('alloc.advanced')}</summary>
-    <div class="mt-4 space-y-4 text-sm">
+  <Fold card title={t('alloc.advanced')}>
+    <div class="space-y-4 text-sm">
       <p class="text-neutral-600 dark:text-neutral-400">{t('alloc.advancedHint')}</p>
       <div class="flex flex-wrap gap-2">
         <button class="btn-secondary btn-sm" onclick={prepare} disabled={advanced.busy || calc.busy || !activeProjects.length || !anyRanked}>{inst ? t('matching.rebuild') : t('matching.build')}</button>
@@ -416,20 +406,14 @@
       {#if advanced.error}<p class="alert-error" role="alert">{advanced.error}</p>{/if}
       <p class="hint">{t('matching.privacy')}</p>
     </div>
-  </details>
+  </Fold>
 </div>
 
-{#snippet interim()}
-  {#if survey.effectiveState === 'open'}<p class={lead ? '' : 'mt-2 max-w-prose text-neutral-600 dark:text-neutral-400'}>{t('alloc.interim')}</p>{/if}
-{/snippet}
-
-<!-- The main action only while there is nothing to publish; next to a result it steps back. -->
+<!-- The main action only while there is nothing up to date to publish; next to a fresh result it steps back. -->
 {#snippet calculateButton(first: boolean)}
-  <button class={first || lead?.stale ? 'btn-primary btn-lg' : 'btn-secondary'} onclick={calculate} disabled={calc.busy || advanced.busy || !canCalculate}>
+  <button class={first ? 'btn-primary btn-lg max-sm:w-full' : 'link'} onclick={calculate} disabled={calc.busy || advanced.busy || !canCalculate}>
     {calc.busy ? t('alloc.calculating') : allocations.length ? t('alloc.recalculate') : t('alloc.calculate')}
   </button>
-  {#if ro}<p class="text-sm text-neutral-600 dark:text-neutral-400">{t('demo.calculated')}</p>
-  {:else if !canCalculate}<p class="text-sm text-neutral-600 dark:text-neutral-400">{activeProjects.length ? t('alloc.needAnswers') : t('alloc.needOptions')}</p>{/if}
 {/snippet}
 
 {#snippet badges(a: AllocationDto)}
@@ -445,7 +429,7 @@
 {/snippet}
 
 {#snippet origin(a: AllocationDto)}
-  <p class="hint {a === lead ? '!mt-4' : ''}" data-testid="alloc-origin">{originText(a)} · {time(a.createdAt)}</p>
+  <p class="hint !mt-0" data-testid="alloc-origin">{originText(a)} · {time(a.createdAt)}</p>
   {#if labels.get(a.id)?.sameAs}<p class="hint !mt-0">{t('alloc.sameAs', { name: nameOf(labels.get(a.id)!.sameAs!) })}</p>{/if}
 {/snippet}
 

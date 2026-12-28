@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { next } from './helpers';
 
 /** The server seeds the demo shortly after startup; wait until the home page offers it. */
 async function openHome(page: Page) {
@@ -21,7 +22,14 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   expect(page.url()).not.toContain('#t=');
   await expect(page.getByText('28 answers').first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Close survey' })).toBeDisabled();
+  // All answers are a page of their own, with an address and a way back.
+  await page.getByRole('link', { name: /^View all answers/ }).click();
+  await expect(page).toHaveURL(/tab=collect&view=answers/);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Amira Haddad' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Import answers' })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole('button', { name: 'Close survey' })).toBeVisible();
 
   // Allocate: stored results, one recommended, alternatives folded away, nothing can be calculated or published.
   const nav = page.getByRole('navigation', { name: 'Sections' });
@@ -29,9 +37,9 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   await expect(page.getByText('Recommended', { exact: true })).toBeVisible();
   await expect(page.getByText('Most first choices', { exact: true })).toBeVisible();
   await expect(page.getByText('14 of 28 get their first choice')).toBeVisible();
-  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toBeVisible();
+  await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' }).first()).toBeVisible();
   await expect(page.getByRole('button', { name: 'Recalculate' })).toBeDisabled();
-  await page.getByRole('button', { name: /Show 2 more alternatives/ }).click();
+  await page.getByText('Other variants (3)').click();
   for (const name of ['Nobody far down their list', 'Best on average']) await expect(page.getByText(name, { exact: true })).toBeVisible();
   await expect(page.getByText(/^Based on “Most first choices”/)).toBeVisible();
   // Everyone gets one of their choices.
@@ -49,6 +57,7 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   await page.getByRole('link', { name: 'Settings' }).click();
   await expect(page.getByText('In the demo, the settings can only be viewed.')).toBeVisible();
   await expect(page.getByLabel('Title', { exact: true })).toBeDisabled();
+  await page.locator('summary', { hasText: 'Delete survey' }).click();
   await expect(page.getByRole('button', { name: 'Delete survey' })).toBeDisabled();
 
   // The student view (opened from the teacher view, so already unlocked): choose, "send" – still 28 answers.
@@ -57,10 +66,11 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   const student = await studentPromise;
   await expect(student.getByTestId('demo-banner')).toBeVisible();
   await student.getByLabel('Name', { exact: true }).fill('Demo visitor');
+  await next(student);
   const add = student.getByRole('button', { name: /^Add/ });
   await add.first().click();
   await add.first().click();
-  await student.getByRole('button', { name: 'Review & submit' }).click();
+  await next(student);
   await student.getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(student.getByTestId('demo-not-saved')).toBeVisible();
 

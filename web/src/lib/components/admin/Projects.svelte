@@ -180,10 +180,16 @@
       danger: true,
       run: async () => {
         await api.del(`/api/admin/${survey.slug}/projects/${p.id}`);
+        editOpen = false;
         await reload().catch(() => {});
       },
     });
   }
+  async function setWithdrawn(p: ProjectDto, withdrawn: boolean) {
+    if (await run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn }))) editOpen = false;
+  }
+  /** The option in the edit dialog as it is stored; undefined for a new one. */
+  const stored = $derived(survey.projects.find((p) => p.id === editing.id));
   async function applyImport(plan: ImportPlan) {
     importFailed = [];
     importStopped = null;
@@ -220,8 +226,8 @@
   ]);
 </script>
 
-<div class="space-y-8">
-  <StepIntro headline={active ? `${tCount('options', active)}, ${tCount('places', totalCapacity)}` : t('options.headNone')} text={t('options.intro')}>
+<div class="space-y-4">
+  <StepIntro headline={active ? `${tCount('options', active)}, ${tCount('places', totalCapacity)}` : t('options.headNone')} text={active ? '' : t('options.intro')}>
     {#snippet actions()}
       {#if active && survey.effectiveState === 'draft'}
         <button class="btn-primary btn-lg" onclick={() => goto('collect')}>{t('options.next')}</button>
@@ -241,22 +247,21 @@
     </div>
   {/if}
 
-  <section>
+  <section class="card">
     <!-- Phones: each option is a stacked block (number | title | places, then attachments and actions below). -->
-    <div class="sheet scroll-x">
+    <div class="scroll-x">
       <table class="w-full text-left max-sm:block">
         <thead class="border-b border-neutral-200 text-xs text-neutral-600 dark:text-neutral-400 max-sm:hidden dark:border-neutral-800">
           <tr>
             <th class="w-10 px-3 py-2 font-medium">#</th>
             <th class="px-3 py-2 font-medium">{t('field.projectTitle')}</th>
             <th class="w-24 px-3 py-2 font-medium"><span class="flex items-center gap-1.5">{t('field.capacity')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></span></th>
-            <th class="px-3 py-2 font-medium">{t('options.attachments')}</th>
+            <th class="px-3 py-2"><span class="sr-only">{t('options.attachments')}</span></th>
             <th class="px-3 py-2"><span class="sr-only">{t('subs.actions')}</span></th>
           </tr>
         </thead>
         <tbody class="rows max-sm:block">
           {#each survey.projects as p, idx (p.id)}
-            {@const excerpt = excerptOf(p.descriptionMd)}
             <tr class="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start max-sm:py-1 {p.withdrawn ? 'text-neutral-600 dark:text-neutral-400' : ''}">
               <td class="px-3 py-2 align-top max-sm:row-span-2 max-sm:pr-1">
                 <div class="flex items-center gap-0.5 text-sm">
@@ -272,7 +277,6 @@
               <td class="max-w-md px-3 py-2 max-sm:min-w-0 max-sm:px-1">
                 <button class="text-left font-medium break-anywhere hyphens-auto text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
                 {#if p.withdrawn}<span class="ml-2 badge bg-neutral-200 text-neutral-700 dark:text-neutral-300 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
-                {#if excerpt}<p class="line-clamp-1 text-sm text-neutral-600 dark:text-neutral-400">{excerpt}</p>{/if}
               </td>
               <td class="px-3 py-2 max-sm:pl-1">
                 <span class="block text-xs text-neutral-600 dark:text-neutral-400 sm:hidden" aria-hidden="true">{t('field.capacity')}</span>
@@ -287,34 +291,24 @@
                   onchange={(e) => setCapacity(p, e.target as HTMLInputElement)}
                 />
               </td>
-              <td class="px-3 py-2 text-sm max-sm:col-start-2 max-sm:px-1 max-sm:py-0.5 {ro && !fileCount(p) ? 'max-sm:hidden' : ''}">
-                {#if fileCount(p) || !ro}<button class="link" onclick={() => openEdit(p)}>{fileCount(p) ? t('projects.files', { n: fileCount(p) }) : t('options.addAttachment')}</button>{:else}<span class="text-neutral-600 dark:text-neutral-400 max-sm:hidden">–</span>{/if}
+              <td class="px-3 py-2 text-sm max-sm:col-start-2 max-sm:px-1 max-sm:py-0.5 {fileCount(p) ? '' : 'max-sm:hidden'}">
+                {#if fileCount(p)}<button class="link no-underline" onclick={() => openEdit(p)}>{t('projects.files', { n: fileCount(p) })}</button>{/if}
               </td>
               <td class="px-3 py-2 max-sm:col-span-2 max-sm:col-start-2 max-sm:px-1 max-sm:pt-1 max-sm:pb-2">
                 <div class="flex flex-wrap justify-end gap-x-4 gap-y-1 max-sm:justify-start">
                   <button class="link" onclick={() => openEdit(p)}>{ro ? t('common.details') : t('common.edit')}</button>
-                  {#if ro}
-                    <!-- read-only demo -->
-                  {:else if p.withdrawn}
-                    <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: false }))}>{t('projects.restore')}</button>
-                    {#if !p.referenced}<button class="link !text-red-700 dark:!text-red-400" disabled={act.busy} onclick={() => remove(p)}>{t('common.delete')}</button>{/if}
-                  {:else if p.referenced}
-                    <button class="link" disabled={act.busy} onclick={() => run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { withdrawn: true }))} title={t('projects.withdrawHint')}>{t('projects.withdraw')}</button>
-                  {:else}
-                    <button class="link !text-red-700 dark:!text-red-400" disabled={act.busy} onclick={() => remove(p)}>{t('common.delete')}</button>
-                  {/if}
                 </div>
               </td>
             </tr>
           {/each}
           {#if !ro}
-          <tr class="bg-neutral-50/70 max-sm:flex max-sm:items-start dark:bg-neutral-950/40">
+          <tr class="max-sm:flex max-sm:items-start">
             <td class="px-3 py-2 text-neutral-600 dark:text-neutral-400 max-sm:pt-4">{survey.projects.length + 1}</td>
             <td class="px-3 py-2 max-sm:min-w-0 max-sm:flex-1 max-sm:pl-0" colspan="4">
               <form class="flex flex-wrap items-center gap-2" onsubmit={quickAdd}>
                 <input bind:this={quickInput} class="input min-w-0 flex-1 basis-full sm:min-w-48 sm:basis-auto" bind:value={quickTitle} maxlength="200" placeholder={t('options.newPlaceholder')} aria-label={t('field.projectTitle')} />
                 <label class="flex items-center gap-2 text-sm">{t('field.capacity')}<input type="number" class="input w-20" min="1" max="1000" bind:value={quickCapacity} /></label>
-                <button class="btn-primary" disabled={act.busy || !quickTitle.trim()}>+ {t('create.addProject')}</button>
+                <button class={active ? 'btn-tonal' : 'btn-primary'} disabled={act.busy || !quickTitle.trim()}>+ {t('create.addProject')}</button>
                 <button type="button" class="link" onclick={openNew}>{t('options.withDetails')}</button>
               </form>
             </td>
@@ -323,7 +317,6 @@
         </tbody>
       </table>
     </div>
-    {#if !ro}<p class="hint mt-2 flex items-center gap-1.5">{t('projects.intro')} <InfoTip label={t('help.withdraw')} text={t('help.withdrawText')} /></p>{/if}
   </section>
 </div>
 
@@ -376,6 +369,14 @@
     {#if act.error}<p class="alert-error">{act.error}</p>{/if}
   </fieldset>
   {#snippet footer()}
+    {#if stored && !ro}
+      <span class="mr-auto flex items-center gap-1.5 max-sm:w-full">
+        {#if stored.withdrawn}<button class="btn-ghost" disabled={act.busy} onclick={() => setWithdrawn(stored, false)}>{t('projects.restore')}</button>{/if}
+        {#if !stored.referenced}<button class="btn-ghost !text-red-700 dark:!text-red-400" disabled={act.busy} onclick={() => remove(stored)}>{t('common.delete')}</button>
+        {:else if !stored.withdrawn}<button class="btn-ghost" disabled={act.busy} onclick={() => setWithdrawn(stored, true)}>{t('projects.withdraw')}</button>{/if}
+        {#if stored.referenced}<InfoTip label={t('help.withdraw')} text={t('help.withdrawText')} />{/if}
+      </span>
+    {/if}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{editing.id === null ? t('common.cancel') : t('common.close')}</button>
     {#if editing.id === null}
       <button class="btn-secondary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save(true)}>{t('options.saveAndAttach')}</button>

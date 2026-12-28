@@ -100,11 +100,11 @@
   }
 </script>
 
-<div class="space-y-8">
+<div class="space-y-4">
   <StepIntro headline={t('admin.tab.files')} text={survey.demo ? t('demo.filesReadonly') : t('files.intro')} />
-  <section class={survey.demo ? '' : 'panel space-y-4'}>
-    {#if !survey.demo}
-    <h3 class="panel-title">{t('files.upload')}</h3>
+  {#if !survey.demo}
+  <section class="card space-y-4">
+    <h3 class="section-title">{t('files.upload')}</h3>
     <div class="grid gap-3 sm:grid-cols-2">
       <div>
         <span class="mb-1 flex items-center gap-1.5"><label class="label !mb-0" for="vis">{t('files.visibility')}</label><InfoTip label={t('help.visibility')} text={t('help.visibilityText')} /></span>
@@ -136,7 +136,6 @@
       <button type="button" class="btn-secondary btn-sm" onclick={() => input?.click()}>{t('files.choose')}</button>
       <input bind:this={input} type="file" multiple class="hidden" onchange={onPick} aria-label={t('files.upload')} />
     </div>
-    {/if}
     <p class="hint">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>
     {#each queue as q, i (i)}
       <div class="text-sm">
@@ -145,9 +144,11 @@
       </div>
     {/each}
   </section>
+  {/if}
 
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
 
+  <section class="card">
   {#if survey.files.length === 0}
     <p class="text-neutral-600 dark:text-neutral-400">{t('files.empty')}</p>
   {:else}
@@ -210,4 +211,6 @@
       </table>
     </div>
   {/if}
+    {#if survey.demo}<p class="hint mt-3">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>{/if}
+  </section>
 </div>

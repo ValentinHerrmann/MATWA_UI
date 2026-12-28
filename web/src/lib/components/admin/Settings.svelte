@@ -13,7 +13,11 @@
   import CopyField from '../CopyField.svelte';
   import StepIntro from './StepIntro.svelte';
   import Modal from '../Modal.svelte';
-  import SurveyFields from '../SurveyFields.svelte';
+  import Fold from '../Fold.svelte';
+  import SurveyAccess from '../SurveyAccess.svelte';
+  import SurveyBasics from '../SurveyBasics.svelte';
+  import SurveyExtras from '../SurveyExtras.svelte';
+  import SurveyRules from '../SurveyRules.svelte';
 
   let { survey, reload }: { survey: AdminSurveyDto; reload: () => Promise<void> } = $props();
 
@@ -32,6 +36,7 @@
   let saved = $state(false);
   let rotated = $state<{ adminToken: string; pin: string } | null>(null);
   let rekeyed = $state(false);
+  let credentialsOpen = $state(untrack(() => survey.keysFromUpgrade));
   let deleteOpen = $state(false);
   let confirmSlug = $state('');
   const act = new Action();
@@ -102,15 +107,23 @@
   }
 </script>
 
-<div class="space-y-12">
+<div class="mx-auto max-w-3xl space-y-4">
   <StepIntro headline={t('admin.tab.settings')} text={survey.demo ? t('demo.settingsReadonly') : ''} />
-  <form class="space-y-10" onsubmit={save}>
+  <form class="space-y-4" onsubmit={save}>
     <!-- The demo survey shows its settings, but they cannot be changed. -->
-    <fieldset class="form-split" disabled={survey.demo}>
-      <SurveyFields bind:f mode="edit" bind:busy={uploading} upload={images.upload} />
+    <fieldset class="space-y-4 [&>*]:min-w-0" disabled={survey.demo}>
+      <section class="card space-y-5"><SurveyBasics bind:f mode="edit" bind:busy={uploading} upload={images.upload} /></section>
+      <section class="card space-y-5">
+        <h3 class="section-title">{t('create.rules')}</h3>
+        <SurveyRules bind:f mode="edit" />
+        <SurveyExtras bind:f />
+      </section>
+      <Fold card title={t('create.access')} value={t('settings.accessValue', { code: f.accessCode, mode: t(`resultsMode.${f.resultsMode}`) })}>
+        <div class="space-y-5"><SurveyAccess bind:f mode="edit" /></div>
+      </Fold>
     </fieldset>
     {#if !survey.demo}
-    <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-md border border-neutral-300 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
+    <div class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl border border-neutral-200 bg-white p-3 shadow-md dark:border-neutral-700 dark:bg-neutral-900">
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
       {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
@@ -119,8 +132,7 @@
     {/if}
   </form>
 
-  <section class="grid gap-x-12 gap-y-3 border-t border-neutral-200 pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] dark:border-neutral-800">
-    <h3 class="section-title">{t('settings.credentials')}</h3>
+  <Fold card title={t('settings.credentials')} value={t('settings.credentialsValue')} bind:open={credentialsOpen}>
     <div class="max-w-prose space-y-3">
     <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.rotateHint')}</p>
     {#if rotated}
@@ -142,15 +154,13 @@
       <button class="btn-secondary" disabled={act.busy || survey.demo} onclick={rekey}>{t('settings.rekey')}</button>
     {/if}
     </div>
-  </section>
+  </Fold>
 
-  <section class="grid gap-x-12 gap-y-3 border-t border-neutral-200 pt-8 lg:grid-cols-[14rem_minmax(0,1fr)] dark:border-neutral-800">
-    <h3 class="section-title">{t('settings.delete')}</h3>
+  <Fold card title={t('settings.delete')} value={t('settings.deleteHint')}>
     <div class="space-y-3">
-    <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('settings.deleteHint')}</p>
     <button class="btn-danger" disabled={survey.demo} onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
     </div>
-  </section>
+  </Fold>
 </div>
 
 <Modal bind:open={deleteOpen} title={t('settings.delete')}>

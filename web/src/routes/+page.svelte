@@ -28,7 +28,7 @@
 
 <svelte:head><title>{t('app.name')}</title></svelte:head>
 
-<!-- Teachers start on the left; anyone who was sent a link needs only the small panel beside it. -->
+<!-- Teachers start on the left; anyone who was sent a link needs only the small card beside it. -->
 <div class="mx-auto grid max-w-6xl gap-x-16 gap-y-12 sm:pt-8 lg:grid-cols-[minmax(0,1fr)_22rem]">
   <section>
     <h1 class="max-w-2xl text-3xl leading-tight font-semibold text-balance hyphens-manual text-neutral-900 sm:text-5xl sm:leading-[1.1] dark:text-white">{t('home.title')}</h1>
@@ -40,8 +40,8 @@
     {#if demo}<p class="mt-3 text-sm text-neutral-600 dark:text-neutral-400">{t('home.demoHint')}</p>{/if}
   </section>
 
-  <section class="panel self-start">
-    <h2 class="panel-title">{t('home.haveLink')}</h2>
+  <section class="card self-start">
+    <h2 class="section-title">{t('home.haveLink')}</h2>
     <form class="mt-3 flex gap-2" onsubmit={openLink}>
       <input class="input min-w-0 flex-1" bind:value={link} placeholder="https://…/s/abc123" aria-label={t('home.haveLink')} oninput={() => (linkError = false)} />
       <button class="btn-secondary">{t('home.open')}</button>

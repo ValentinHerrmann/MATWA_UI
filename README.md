@@ -34,8 +34,8 @@ A self-hosted survey for **student–project allocation**. The workflow:
 
 ## Importing projects
 
-Projects can be edited one by one in the web UI, or imported in bulk. Use **"Import from ZIP / file"**
-on the *New survey* page or in the dashboard's *Projects* tab. The file is read **in the browser**.
+Projects can be edited one by one in the web UI, or imported in bulk. Use **"Import from file"**
+in the second step of a new survey or in the dashboard's *Options* step. The file is read **in the browser**.
 You can review everything in a preview (titles, places, which files to include) before anything is
 created. Projects and attachments then go through the normal API, so all limits and file checks apply.
 
@@ -67,11 +67,16 @@ are never imported; they are always generated.
 
 ## The dashboard
 
-The admin dashboard follows the workflow. A sidebar groups the sections into **Prepare** (projects, files), **Collect**
-(submissions) and **Allocate** (matching, results), with live counts. A **Next step** bar above it always offers the
-one action that fits the survey's state: open, share the links, close, compute the matching, publish. Lists are compact
-tables that stay usable with hundreds of students: search, filters, sorting, multi-select with bulk lock/unlock/delete,
-and a demand table that shows how often each project was ranked 1st, 2nd and 3rd.
+Longer tasks are split into steps with one question each. A new survey takes four: **Name**, **Options**, **Rules**,
+**Check**. Everything that already has a sensible value (codes, comment, time zone, deletion date) is folded away under
+*More settings*, and the last step sums everything up with a *Change* link per line. Students answer in three steps:
+**Read**, **Choose**, **Submit**.
+
+The admin dashboard follows the workflow in four steps: **Options**, **Collect answers**, **Allocate**, **Publish**. Each
+step opens with how things stand and the one action that comes next; details are one click away. The list of all answers
+is a page of its own (`?tab=collect&view=answers`) that stays usable with hundreds of students: search, filters, sorting,
+multi-select with bulk lock/unlock/delete, and a demand table that shows how often each option was ranked 1st, 2nd and
+3rd.
 
 ## Importing and exporting submissions
 

@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import { expect, test } from '@playwright/test';
+import { create, next, toDashboard } from './helpers';
 
-const CREATION_KEY = process.env.E2E_CREATION_KEY ?? 'e2e-creation-key-123';
 const PDF = strToU8('%PDF-1.4\n%e2e\n');
 
 test('create a survey from an Artemis-style ZIP and add options from a Moodle-style ZIP', async ({ page }) => {
@@ -15,6 +15,7 @@ test('create a survey from an Artemis-style ZIP and add options from a Moodle-st
   });
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill('Imported survey');
+  await next(page);
   await page.getByRole('button', { name: 'Import from file' }).click();
   await page.getByLabel('Choose file').setInputFiles({ name: 'artemis.zip', mimeType: 'application/zip', buffer: Buffer.from(artemis) });
   await expect(page.getByText('Plain files detected')).toBeVisible();
@@ -23,11 +24,11 @@ test('create a survey from an Artemis-style ZIP and add options from a Moodle-st
   await expect(page.getByRole('textbox', { name: 'Option title' }).first()).toHaveValue('annamaria');
   await expect(page.getByText('2 files will be uploaded after the survey is created.')).toBeVisible();
 
-  await page.getByLabel('Creation key').fill(CREATION_KEY);
-  await page.getByRole('button', { name: 'Create survey' }).click();
+  await next(page);
+  await next(page);
+  await create(page);
   await expect(page.getByText('All 2 files were uploaded.')).toBeVisible();
-  await page.getByLabel('I have saved my access details.').check();
-  await page.getByRole('button', { name: 'Go to dashboard' }).click();
+  await toDashboard(page);
 
   const nav = page.getByRole('navigation', { name: 'Sections' });
   await nav.getByRole('link', { name: /Options/ }).click();

@@ -24,6 +24,7 @@
     disabled = false,
     showDetails = true,
     keepGaps = false,
+    stacked = false,
   }: {
     projects: Project[];
     ranking?: Ranking;
@@ -33,6 +34,8 @@
     showDetails?: boolean;
     /** Removing a choice leaves its rank empty (null) instead of moving the later choices up. */
     keepGaps?: boolean;
+    /** The chosen options always above the remaining ones, also on wide screens. */
+    stacked?: boolean;
   } = $props();
 
   /** A project, or an empty rank with a unique negative id. */
@@ -137,9 +140,9 @@
   }
 </script>
 
-<div class="grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+<div class="grid gap-6 [&>*]:min-w-0 {stacked ? '' : 'lg:grid-cols-2'}">
   <!-- Ranked list -->
-  <section aria-labelledby="ranked-title" class="order-1 lg:order-2">
+  <section aria-labelledby="ranked-title" class="order-1 {stacked ? '' : 'lg:order-2'}">
     <div class="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
       <h3 id="ranked-title" class="text-sm font-semibold">{t('rank.yourRanking')}</h3>
       <span class="text-xs {chosen < min ? 'text-amber-700 dark:text-amber-300' : 'text-emerald-700 dark:text-emerald-400'}" aria-live="polite">
@@ -147,14 +150,14 @@
       </span>
     </div>
     <ol
-      class="min-h-24 space-y-2 {ranked.length ? '' : 'rounded-md border border-dashed border-neutral-400 dark:border-neutral-600'}"
+      class="min-h-24 space-y-2 {ranked.length ? '' : 'rounded-lg border border-dashed border-neutral-400 dark:border-neutral-600'}"
       use:dndzone={{ items: ranked, flipDurationMs: flipMs, type: 'projects', dragDisabled: disabled, dropFromOthersDisabled: full, dropTargetStyle: {} }}
       onconsider={considerRanked}
       onfinalize={finalizeRanked}
       aria-label={t('rank.yourRanking')}
     >
       {#each ranked as item, idx (item.id)}
-        <li animate:flip={{ duration: flipMs }} class="flex items-center gap-3 rounded-md border p-2 pl-3 {isGap(item) ? 'border-dashed border-neutral-400 dark:border-neutral-600' : 'border-neutral-300 bg-white shadow-sm dark:border-neutral-700 dark:bg-neutral-800'}">
+        <li animate:flip={{ duration: flipMs }} class="flex items-center gap-3 rounded-lg border p-2 pl-3 {isGap(item) ? 'border-dashed border-neutral-400 dark:border-neutral-600' : 'border-brand-200 bg-brand-50 dark:border-neutral-700 dark:bg-neutral-800'}">
           <span class="w-6 shrink-0 text-xl font-semibold tabular-nums {isGap(item) ? 'text-neutral-600 dark:text-neutral-400' : 'text-brand-700 dark:text-brand-300'}">{idx + 1}</span>
           <span class="min-w-0 flex-1 cursor-grab break-anywhere hyphens-auto {isGap(item) ? 'text-neutral-600 dark:text-neutral-400' : 'font-medium'}">{title(item.id)}</span>
           <!-- Phones: ▲/▼ stacked, ✕ beside them, so the title keeps most of the row. -->
@@ -172,7 +175,7 @@
   </section>
 
   <!-- Available projects -->
-  <section aria-labelledby="available-title" class="order-2 lg:order-1">
+  <section aria-labelledby="available-title" class="order-2 {stacked ? '' : 'lg:order-1'}">
     <h3 id="available-title" class="mb-2 text-sm font-semibold">{t('rank.available')}</h3>
     <ul
       class="sheet rows min-h-24"
@@ -183,7 +186,7 @@
     >
       {#each available as item (item.id)}
         {@const p = byId.get(item.id)}
-        <li animate:flip={{ duration: flipMs }} class="bg-white first:rounded-t-md last:rounded-b-md dark:bg-neutral-900">
+        <li animate:flip={{ duration: flipMs }} class="bg-white first:rounded-t-lg last:rounded-b-lg dark:bg-neutral-900">
           <div class="flex flex-wrap items-center gap-2 py-1.5 pr-2 pl-3">
             <span class="min-w-0 flex-1 basis-36 cursor-grab text-sm break-anywhere">{p?.title}</span>
             <span class="ml-auto flex shrink-0 items-center gap-1">

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { create, fillOptions, next, openAnswers, toDashboard } from './helpers';
 
-const CREATION_KEY = process.env.E2E_CREATION_KEY ?? 'e2e-creation-key-123';
 const PROJECTS = ['Robotics', 'Compilers', 'Databases', 'Networks', 'Graphics', 'Security'];
 
 test('imports 120 submissions, handles problems, bulk actions and exports', async ({ page }) => {
@@ -10,15 +10,12 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
 
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill('Large course');
-  for (let i = 0; i < PROJECTS.length; i++) {
-    if (i >= 3) await page.getByRole('button', { name: '+ Add option' }).click();
-    await page.getByRole('textbox', { name: 'Option title' }).nth(i).fill(PROJECTS[i]!);
-    await page.getByRole('spinbutton').nth(i).fill('25');
-  }
-  await page.getByLabel('Creation key').fill(CREATION_KEY);
-  await page.getByRole('button', { name: 'Create survey' }).click();
-  await page.getByLabel('I have saved my access details.').check();
-  await page.getByRole('button', { name: 'Go to dashboard' }).click();
+  await next(page);
+  await fillOptions(page, PROJECTS.map((p) => [p, 25]));
+  await next(page);
+  await next(page);
+  await create(page);
+  await toDashboard(page);
   await expect(page.getByRole('heading', { name: 'Large course' })).toBeVisible();
 
   // 120 valid rows (one with a project number, one with an unknown title) plus a duplicate name.
@@ -28,8 +25,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
     rows.push(`Student ${String(i).padStart(3, '0')};${i % 10 === 0 ? 'note' : ''};${p(0)};${p(1)};${i === 7 ? 'Physics' : i === 8 ? '1' : p(2)}`);
   }
   rows.push('student 001;;Robotics;;');
-  const nav = page.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await openAnswers(page);
   await page.getByRole('button', { name: 'Import answers' }).click();
   await page.getByLabel('… or paste rows here').fill(rows.join('\n'));
   await expect(page.getByText('119 will be imported · 0 skipped · 2 with errors')).toBeVisible();

@@ -9,13 +9,12 @@
 </script>
 
 <aside
-  class="alert-warn no-print flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2"
+  class="no-print flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 rounded-lg bg-amber-100 px-4 py-2 text-sm text-amber-950 dark:bg-amber-950/50 dark:text-amber-200"
   aria-label={t('demo.badge')}
   data-testid="demo-banner"
 >
   <p class="min-w-0">
     <strong class="font-semibold">{view === 'admin' ? t('demo.adminTitle') : t('demo.studentTitle')}.</strong>
-    {#if view === 'student'}{t('demo.studentText')}{/if}
     {#if accessCode}{t('demo.accessCode')}: <span class="font-mono font-semibold">{accessCode}</span>{/if}
   </p>
   <p class="flex flex-wrap gap-x-5 gap-y-1 font-medium">

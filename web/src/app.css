@@ -17,6 +17,8 @@
   --color-brand-800: #19384c;
   --color-brand-900: #142d3d;
   --color-brand-950: #0c1c27;
+  /* The page behind the cards. */
+  --color-surface: #e9eff3;
 }
 
 @layer base {
@@ -24,7 +26,7 @@
     color-scheme: light;
     /* Slightly larger than the browser default: easier to read for everyone, without per-element overrides. */
     font-size: 106.25%;
-    @apply bg-white text-neutral-800 antialiased dark:bg-neutral-950 dark:text-neutral-200;
+    @apply bg-surface text-neutral-800 antialiased dark:bg-neutral-950 dark:text-neutral-200;
   }
   html.dark {
     color-scheme: dark;
@@ -42,16 +44,26 @@
   }
 }
 
+/*
+ * Surfaces (after Material 3): the tinted page lies at the back, and every task has its own white card on it. Inside a
+ * card, `sheet` holds lists and tables. No cards inside cards.
+ */
 @utility card {
-  @apply rounded-md border border-neutral-200 bg-white p-4 sm:p-6 dark:border-neutral-800 dark:bg-neutral-900;
+  @apply rounded-xl bg-white p-4 shadow-sm shadow-brand-900/10 sm:p-6 dark:border dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none;
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded px-4 py-2 text-sm font-medium transition-colors select-none disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-colors select-none disabled:cursor-not-allowed disabled:opacity-50;
 }
 
+/* Filled: the one thing to do next, at most once per screen. */
 @utility btn-primary {
   @apply btn border border-brand-700 bg-brand-700 text-white hover:border-brand-800 hover:bg-brand-800 active:bg-brand-900 dark:border-brand-500 dark:bg-brand-500 dark:hover:border-brand-400 dark:hover:bg-brand-400;
+}
+
+/* Tonal: the main action of a card that is not the next step. */
+@utility btn-tonal {
+  @apply btn border border-brand-100 bg-brand-100 text-brand-900 hover:border-brand-200 hover:bg-brand-200 dark:border-brand-800 dark:bg-brand-800 dark:text-brand-100 dark:hover:border-brand-700 dark:hover:bg-brand-700;
 }
 
 @utility btn-secondary {
@@ -67,26 +79,17 @@
 }
 
 @utility btn-sm {
-  @apply px-2.5 py-1 text-xs;
+  @apply px-3 py-1 text-xs;
 }
 
 /* The one main action of a screen. */
 @utility btn-lg {
-  @apply px-5 py-2.5 text-base;
+  @apply px-6 py-2.5 text-base;
 }
 
 /* A quiet action that reads like a link (secondary actions in lists). */
 @utility link {
   @apply cursor-pointer text-sm font-medium text-brand-700 underline decoration-brand-300 underline-offset-4 hover:decoration-brand-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline dark:text-brand-300 dark:decoration-brand-700 dark:hover:decoration-brand-300;
-}
-
-/* A form with its content on the left and a side panel with the rules; what follows in the DOM goes below the content. */
-@utility form-split {
-  @apply grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:grid-rows-[auto_1fr];
-}
-
-@utility form-side {
-  @apply min-w-0 self-start lg:col-start-2 lg:row-span-2 lg:row-start-1;
 }
 
 /* Heading row of a page section, with an optional action or figure on the right. */
@@ -103,23 +106,7 @@
 }
 
 @utility section-title {
-  @apply text-xl font-semibold text-neutral-900 dark:text-white;
-}
-
-/*
- * Surfaces: the page itself is for the work at hand; tinted areas hold what frames it. `tint` is the band with the
- * survey's name and steps, `panel` a side area (rules, sharing, how it works) with its smaller title.
- */
-@utility tint {
-  @apply bg-brand-50 dark:bg-neutral-900;
-}
-
-@utility panel {
-  @apply rounded-md bg-brand-50 p-4 sm:p-5 dark:bg-neutral-900;
-}
-
-@utility panel-title {
-  @apply font-semibold text-neutral-900 dark:text-white;
+  @apply text-lg font-semibold text-neutral-900 dark:text-white;
 }
 
 /*
@@ -128,7 +115,7 @@
  * instead of widening the whole page on phones.
  */
 @utility sheet {
-  @apply relative rounded-md border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900;
+  @apply relative rounded-lg border border-neutral-200 bg-white dark:border-neutral-800 dark:bg-neutral-900;
 }
 
 @utility rows {
@@ -136,7 +123,7 @@
 }
 
 @utility input {
-  @apply block w-full min-w-0 rounded border border-neutral-300 bg-white px-3 py-2 text-sm placeholder:text-neutral-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 dark:focus:border-brand-400 dark:focus:ring-brand-400 focus:outline-none dark:border-neutral-700 dark:bg-neutral-950 disabled:cursor-default disabled:bg-neutral-100 disabled:text-neutral-700 dark:disabled:bg-neutral-900 dark:disabled:text-neutral-300;
+  @apply block w-full min-w-0 rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm placeholder:text-neutral-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 dark:focus:border-brand-400 dark:focus:ring-brand-400 focus:outline-none aria-invalid:border-red-600 aria-invalid:ring-1 aria-invalid:ring-red-600 dark:border-neutral-700 dark:bg-neutral-950 disabled:cursor-default disabled:bg-neutral-100 disabled:text-neutral-700 dark:disabled:bg-neutral-900 dark:disabled:text-neutral-300;
 }
 
 @utility label {
@@ -156,12 +143,6 @@
   padding-right: max(var(--pad-x, 0.75rem), env(safe-area-inset-right));
 }
 
-/* Reaches over the side padding of `main` to the edges of the window; pair with `px-safe`, which reads the same `--pad-x`. */
-@utility bleed {
-  margin-left: calc(-1 * max(var(--pad-x, 0.75rem), env(safe-area-inset-left)));
-  margin-right: calc(-1 * max(var(--pad-x, 0.75rem), env(safe-area-inset-right)));
-}
-
 /* Long words and URLs (titles, German compounds) break instead of pushing the layout wider than a phone. */
 @utility break-anywhere {
   overflow-wrap: anywhere;
@@ -178,7 +159,7 @@
 }
 
 @utility alert {
-  @apply rounded border px-4 py-3 text-sm;
+  @apply rounded-lg border px-4 py-3 text-sm;
 }
 
 @utility alert-error {
@@ -190,7 +171,7 @@
 }
 
 @utility alert-info {
-  @apply alert border-neutral-200 bg-neutral-50 text-neutral-800 dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-200;
+  @apply alert border-brand-200 bg-brand-50 text-neutral-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200;
 }
 
 @utility alert-success {

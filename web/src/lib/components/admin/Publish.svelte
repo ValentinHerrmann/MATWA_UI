@@ -6,6 +6,7 @@
   import { i18n, t } from '$lib/i18n/index.svelte';
   import { resultsLink } from '$lib/links';
   import { allocationLabels, allocationName } from '$lib/allocationNames';
+  import Fold from '../Fold.svelte';
   import AllocationView from './AllocationView.svelte';
   import SharePanel from './SharePanel.svelte';
   import StepIntro from './StepIntro.svelte';
@@ -30,9 +31,9 @@
   }
 </script>
 
-<div class="space-y-12">
+<div class="space-y-4">
   <StepIntro
-    headline={isPublished ? t('results.publishedAt', { date: formatDate(survey.publishedAt ?? 0, i18n.locale, survey.timezone) }) : t('steps.publish.notYet')}
+    headline={isPublished ? t('results.publishedAt', { date: formatDate(survey.publishedAt ?? 0, i18n.locale, survey.timezone) }) : t('publish.headNotYet')}
     text={isPublished ? '' : t('publish.notYet')}
   >
     {#snippet actions()}
@@ -51,14 +52,17 @@
     </p>
   {/if}
 
-  <section class="panel space-y-3">
-    <h3 class="panel-title">{t('publish.shareTitle')}</h3>
-    {#if !isPublished}<p class="max-w-prose text-sm">{t('publish.shareBefore')}</p>{/if}
-    <SharePanel {survey} reload={data.reloadSurvey} which="results" />
-  </section>
+  {#if isPublished}
+    <section class="card space-y-4">
+      <h3 class="section-title">{t('publish.shareTitle')}</h3>
+      <SharePanel {survey} reload={data.reloadSurvey} which="results" />
+    </section>
+  {:else}
+    <Fold card title={t('publish.shareTitle')} value={t('publish.shareBefore')}><SharePanel {survey} reload={data.reloadSurvey} which="results" /></Fold>
+  {/if}
 
   {#if published}
-    <section>
+    <section class="card">
       <div class="section-head">
         <h3 class="section-title">{t('publish.listTitle')}</h3>
         <span class="text-sm text-neutral-600 dark:text-neutral-400">{allocationName(published, allocationLabels(data.allocations), t)}</span>

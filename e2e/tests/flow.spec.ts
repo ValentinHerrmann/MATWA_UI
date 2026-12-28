@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { create, fillOptions, next, openAnswers, toDashboard } from './helpers';
 
-const CREATION_KEY = process.env.E2E_CREATION_KEY ?? 'e2e-creation-key-123';
 const SHOTS = resolve(import.meta.dirname, '../screenshots');
 mkdirSync(SHOTS, { recursive: true });
 
@@ -42,15 +42,6 @@ interface Created {
   resultsPath: string;
 }
 
-/** The form starts with three empty option rows; more are added as needed, empty ones are ignored. */
-export async function fillOptions(page: Page, options: [string, number][]) {
-  for (let i = 0; i < options.length; i++) {
-    if (i >= 3) await page.getByRole('button', { name: '+ Add option' }).click();
-    await page.getByRole('textbox', { name: 'Option title' }).nth(i).fill(options[i]![0]);
-    await page.getByRole('spinbutton').nth(i).fill(String(options[i]![1]));
-  }
-}
-
 async function createSurvey(
   page: Page,
   title: string,
@@ -62,27 +53,32 @@ async function createSurvey(
   await page.route('**/api/surveys', (route) => route.continue({ headers: { ...route.request().headers(), 'x-client-ip': randomUUID() } }));
   await page.goto('/new');
   await page.getByLabel('Title', { exact: true }).fill(title);
+  await page.getByRole('button', { name: '+ Description' }).click();
   await page.getByLabel('Description', { exact: true }).fill('Rank the **projects** you like.\n\n- one\n- two');
-  await expect(page.getByRole('textbox', { name: 'Option title' })).toHaveCount(3);
   // Details that need explaining are behind an (i): Markdown, for example.
   await page.getByRole('button', { name: 'What is Markdown?' }).first().click();
   await expect(page.getByRole('note')).toContainText('**bold**');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('note')).toHaveCount(0);
+  await next(page);
+  await expect(page.getByRole('textbox', { name: 'Option title' })).toHaveCount(3);
   await fillOptions(page, projects);
   if (attach) {
-    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '+ Attach file' }).nth(attach.option).click()]);
+    await page.getByRole('button', { name: `Description and files for option ${attach.option + 1}` }).click();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: '+ Attach file' }).click()]);
     await chooser.setFiles({ name: attach.name, mimeType: 'text/markdown', buffer: Buffer.from(attach.text) });
     await expect(page.getByText(attach.name)).toBeVisible();
   }
+  await next(page);
   await page.getByLabel('Minimum number of choices').fill('1');
   await page.getByLabel('Maximum number of choices').fill('2');
+  await page.getByText('More settings').click();
   const accessCode = await page.getByLabel('Access code', { exact: true }).inputValue();
   const resultsCode = await page.getByLabel('Results code').inputValue();
-  await page.getByLabel('Creation key').fill(CREATION_KEY);
   await shot(page, 'create-form');
-  await page.getByRole('button', { name: 'Create survey' }).click();
-  await expect(page.getByRole('heading', { name: 'Survey created' })).toBeVisible();
+  await next(page);
+  await shot(page, 'create-check');
+  await create(page);
   if (attach) await expect(page.getByText('All 1 files were uploaded.')).toBeVisible();
   await page.getByText('Show link and PIN separately').click();
   await page.getByRole('button', { name: 'Show' }).first().click();
@@ -97,6 +93,7 @@ async function createSurvey(
     const url = new URL(u);
     return url.pathname + url.hash;
   };
+  await page.getByText('Links for your class').click();
   const studentLink = toPath(await page.getByRole('textbox', { name: 'Survey link' }).inputValue());
   const resultsLink = toPath(await page.getByRole('textbox', { name: 'Results link' }).inputValue());
   expect(studentLink).toMatch(/#k=[\w-]{43}$/);
@@ -112,8 +109,9 @@ async function studentSubmit(browser: Browser, c: Created, name: string, picks: 
   await page.getByLabel('Access code').fill(c.accessCode);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Name', { exact: true }).fill(name);
+  await next(page);
   for (const p of picks) await page.getByRole('button', { name: `Add “${p}”` }).click();
-  await page.getByRole('button', { name: 'Review & submit' }).click();
+  await next(page);
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
   const thanks = page.getByText(`Thank you, ${name.trim()}!`);
   const taken = page.getByText('There is already an answer for this name');
@@ -171,8 +169,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   );
 
   // The fragment token logs us in via the creation cookie already; the dashboard must not keep the token in the URL.
-  await page.getByLabel('I have saved my access details.').check();
-  await page.getByRole('button', { name: 'Go to dashboard' }).click();
+  await toDashboard(page);
   await expect(page.getByRole('heading', { name: 'Seminar Winter 2026' })).toBeVisible();
   await expect(page).not.toHaveURL(/#t=/);
 
@@ -233,7 +230,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
 
   // Step 2 (collect) lists both answers.
   const nav = admin.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await openAnswers(admin);
   await expect(admin.getByRole('button', { name: 'Ada Lovelace' })).toBeVisible();
   await expect(admin.getByRole('button', { name: 'Alan Turing' })).toBeVisible();
   await shot(admin, 'admin-collect');
@@ -245,7 +242,9 @@ test('creator, students, matching (paste fallback), publish and results', async 
 
   // An interim allocation while the survey is still open (paste fallback: deterministic, no external network).
   await nav.getByRole('link', { name: /Allocate/ }).click();
-  await expect(admin.getByText(/The survey is still running/)).toBeVisible();
+  await admin.getByRole('button', { name: 'How is it calculated and recommended?' }).click();
+  await expect(admin.getByRole('note')).toContainText('The survey is still running');
+  await admin.keyboard.press('Escape');
   await pasteGreedy(admin, 'Hand-made', 2);
   // Alternatives are named by what they optimise; the name given when pasting is shown as a detail.
   const results = admin.getByText(/^Pasted result/);
@@ -263,7 +262,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   // Recalculate (again by pasting); the new result is recommended.
   await pasteGreedy(admin, 'Hand-made 2', 3);
   await expect(admin.getByText('Recommended', { exact: true })).toBeVisible();
-  await expect(admin.getByRole('button', { name: /Show 1 more alternatives/ })).toBeVisible();
+  await expect(admin.getByText('Other variants (1)')).toBeVisible();
   await shot(admin, 'admin-allocate');
 
   // Both perspectives on the result.
@@ -328,8 +327,7 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
     ['Beta', 2],
     ['Gamma', 2],
   ]);
-  await creator.getByLabel('I have saved my access details.').check();
-  await creator.getByRole('button', { name: 'Go to dashboard' }).click();
+  await toDashboard(creator);
   await creator.getByRole('button', { name: 'Start survey' }).click();
   await expect(creator.getByRole('button', { name: 'Close survey' })).toBeVisible();
   await desk.close();
@@ -339,6 +337,7 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
   await page.getByLabel('Access code').fill(c.accessCode);
   await page.getByRole('button', { name: 'Continue' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Grace Hopper');
+  await next(page);
   await page.getByRole('button', { name: 'Add “Alpha”' }).click();
   await page.getByRole('button', { name: 'Add “Gamma”' }).click();
   // Max is 2: the remaining add button is disabled.
@@ -348,7 +347,7 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
   await expect(ranked.getByRole('listitem').first()).toContainText('Gamma');
   await page.waitForTimeout(400); // let the reorder animation settle for the screenshot
   await shot(page, 'mobile-ranking');
-  await page.getByRole('button', { name: 'Review & submit' }).click();
+  await next(page);
   await page.getByRole('button', { name: 'Submit', exact: true }).click();
   await expect(page.getByText('Thank you, Grace Hopper!')).toBeVisible();
   const receipt = page.locator('ol li');
@@ -362,8 +361,7 @@ async function surveyToAllocate(page: Page, browser: Browser, title: string) {
     ['P1', 1],
     ['P2', 2],
   ]);
-  await page.getByLabel('I have saved my access details.').check();
-  await page.getByRole('button', { name: 'Go to dashboard' }).click();
+  await toDashboard(page);
   await page.getByRole('button', { name: 'Start survey' }).click();
   await expect(page.getByRole('button', { name: 'Close survey' })).toBeVisible();
   for (const [name, picks] of [
@@ -424,7 +422,9 @@ test('says so when a variant fails, and counts everybody like the saved result',
   // Stud Two only chose P1: once it is withdrawn, that answer is left out, and three people share two places.
   const sections = page.getByRole('navigation', { name: 'Sections' });
   await sections.getByRole('link', { name: /Options/ }).click();
-  await page.getByRole('row', { name: /P1/ }).getByRole('button', { name: 'Withdraw' }).click();
+  await page.getByRole('button', { name: 'P1', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
   await expect(page.getByText('Withdrawn', { exact: true })).toBeVisible();
   await sections.getByRole('link', { name: /Allocate/ }).click();
   await page.getByRole('button', { name: 'Calculate allocation' }).click();
@@ -484,7 +484,7 @@ test('calculates in the browser without any other service', async ({ page, brows
   await panel.getByRole('button', { name: 'Show steps' }).click();
   await expectSteps(page, { prepare: 'done', solver: 'done', browser: 'done' });
   await expect(panel).toContainText('3 people, 2 options');
-  await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click();
+  await page.getByText(/^Other variants \(\d+\)$/).click();
   await expect(page.getByTestId('alloc-origin').filter({ hasText: 'Calculated in the browser (HiGHS)' })).toHaveCount(3);
   await expect(page.getByText('New', { exact: true })).toHaveCount(3);
   expect(elsewhere).toEqual([]);
@@ -527,7 +527,7 @@ test('leads with the own adjustment, and with the published result once it is ou
 
   // Another answer makes everything outdated; the page still shows what the class sees.
   const nav = page.getByRole('navigation', { name: 'Sections' });
-  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await openAnswers(page);
   await page.getByRole('button', { name: '+ Add answer' }).click();
   await dialog.getByLabel('Name').first().fill('Stud Four');
   await dialog.getByRole('button', { name: 'Add “P2”' }).click();
@@ -553,7 +553,7 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
 
   // A result: cancelling keeps it, an error stays in the dialog, and the second try deletes it.
   await page.getByRole('button', { name: 'Calculate allocation' }).click();
-  await page.getByRole('button', { name: /^Show \d+ more alternatives/ }).click({ timeout: 30_000 });
+  await page.getByText(/^Other variants \(\d+\)$/).click({ timeout: 30_000 });
   const results = page.getByTestId('alloc-origin');
   await expect(results).toHaveCount(3);
   const deleteFirst = () => page.getByRole('button', { name: 'Delete', exact: true }).first().click();
@@ -581,7 +581,7 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await expect(results).toHaveCount(2);
 
   // An answer: the question opens on top of the edit dialog.
-  await nav.getByRole('link', { name: /Collect answers/ }).click();
+  await openAnswers(page);
   await page.getByRole('button', { name: 'Stud Two' }).click();
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(dialog).toHaveCount(2);
@@ -620,6 +620,7 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await expect(page.getByText('No files yet.')).toBeVisible();
   // Going back closes a question that belongs to the page left behind.
   await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByText('New admin link, new PIN, new keys').click();
   await page.getByRole('button', { name: 'Re-encrypt with new keys' }).click();
   await expect(dialog).toBeVisible();
   await page.goBack();
@@ -627,6 +628,7 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
 
   // New credentials.
   await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  await page.getByText('New admin link, new PIN, new keys').click();
   await page.getByRole('button', { name: 'Generate new credentials' }).click();
   await dialog.getByRole('button', { name: 'Generate new credentials' }).click();
   await expect(page.getByText('PIN', { exact: true }).first()).toBeVisible();
@@ -636,7 +638,7 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await nav.getByRole('link', { name: /Collect answers/ }).click();
   const link = () => page.getByRole('link', { name: /See the survey as your students do/ }).getAttribute('href');
   const before = await link();
-  await page.locator('summary', { hasText: 'Sent the' }).click();
+  await page.getByText('Copy link and code separately').click();
   await page.getByRole('button', { name: 'New survey link' }).click();
   await dialog.getByRole('button', { name: 'New survey link' }).click();
   await expect(dialog).toBeHidden();

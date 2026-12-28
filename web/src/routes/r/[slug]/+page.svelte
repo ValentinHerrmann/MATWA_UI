@@ -102,14 +102,14 @@
 {:else if !results}
   <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
 {:else}
-  <div class="space-y-8">
+  <div class="mx-auto max-w-6xl space-y-4">
     <header>
       <h1 class="page-title">{results.title}</h1>
       <p class="mt-1 text-sm text-neutral-600 dark:text-neutral-400">{t('results.publishedAt', { date: formatDate(results.publishedAt, i18n.locale) })}</p>
     </header>
 
-    <div class="panel max-sm:bleed max-sm:rounded-none max-sm:px-safe lg:p-6">
-      <label class="panel-title mb-2 block" for="search">{t('results.search')}</label>
+    <div class="card">
+      <label class="section-title mb-2 block" for="search">{t('results.search')}</label>
       <input id="search" class="input max-w-md py-2.5 text-base" bind:value={query} placeholder={t('results.searchPlaceholder')} />
       {#if q}
         <div class="mt-4" aria-live="polite">
@@ -127,15 +127,15 @@
     </div>
 
     {#if generalFiles.length}
-      <section class="space-y-3">
+      <section class="card space-y-3">
         <h2 class="section-title">{t('results.files')}</h2>
         <FileList files={generalFiles} />
       </section>
     {/if}
 
-    <section class="grid gap-x-8 gap-y-8 md:grid-cols-2 2xl:grid-cols-3 [&>*]:min-w-0">
+    <section class="grid items-start gap-4 md:grid-cols-2 2xl:grid-cols-3 [&>*]:min-w-0">
       {#each results.projects as p (p.projectId)}
-        <article class="space-y-3">
+        <article class="card space-y-3">
           <div class="flex items-baseline justify-between gap-3 border-b border-neutral-300 pb-1 dark:border-neutral-700">
             <h2 class="min-w-0 font-semibold">{p.title}</h2>
             <span class="shrink-0 text-sm text-neutral-600 dark:text-neutral-400 tabular-nums">{t('alloc.places', { n: p.students.length, max: p.capacity })}</span>
@@ -158,7 +158,7 @@
     </section>
 
     {#if results.unmatched.length}
-      <section>
+      <section class="card">
         <h2 class="section-title">{t('results.unmatched')}</h2>
         <p class="mb-2 text-sm text-neutral-600 dark:text-neutral-400">{t('results.unmatchedHint')}</p>
         <ul class="gap-x-6 text-sm sm:columns-2 lg:columns-3">
