@@ -11,6 +11,8 @@
   import { i18n, t, tCount, tError } from '$lib/i18n/index.svelte';
   import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
   import { changed, Problems, rulesProblem, titleProblem, validPlaces, type Problem } from '$lib/problems.svelte';
+  import { ask } from '$lib/ask.svelte';
+  import { clearSurveyDraft, loadSurveyDraft, saveSurveyDraft } from '$lib/surveyDraft';
   import { ignoreDoubleClick, Wizard } from '$lib/wizard.svelte';
   import CopyField from '$components/CopyField.svelte';
   import FieldError from '$components/FieldError.svelte';
@@ -29,7 +31,11 @@
 
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
-  let f = $state(newSurveyForm());
+  // What was typed last time comes back after a reload or a visit to another page.
+  const draft = loadSurveyDraft();
+  let restored = $state(draft !== null);
+  let filesMissing = $state(draft?.filesMissing ?? false);
+  let f = $state(draft?.form ?? newSurveyForm());
   type Row = { key: number; title: string; descriptionMd: string; capacity: number; files?: ImportFile[]; open?: boolean };
   // Stable row keys: removing a row must not shift another row's text field (and its running image uploads).
   let nextKey = 0;
@@ -39,7 +45,7 @@
     if (row) delete imageBusy[`p${row.key}`];
   }
   /** Three empty rows to start with: the options are the heart of the survey and should be obvious. */
-  let projects = $state<Row[]>([emptyRow(), emptyRow(), emptyRow()]);
+  let projects = $state<Row[]>(draft?.options.length ? draft.options.map((o) => ({ ...emptyRow(), ...o })) : [emptyRow(), emptyRow(), emptyRow()]);
   let attachInput: HTMLInputElement | undefined = $state();
   let attachRow = $state(0);
   let attachWarning = $state<string | null>(null);
@@ -92,6 +98,24 @@
   onMount(async () => {
     config = await api.get<PublicConfigDto>('/api/config');
   });
+
+  $effect(() => {
+    if (!created) saveSurveyDraft({ form: f, options: projects, filesMissing: filesMissing || surveyFiles.length > 0 || projects.some((p) => !!p.files?.length) });
+  });
+  async function discardDraft() {
+    const title = f.title.trim();
+    if (!(await ask({ title: title ? t('draft.confirmTitle', { title }) : t('draft.confirmUntitled'), text: t('common.cannotUndo'), action: t('draft.discard'), danger: true }))) return;
+    clearError();
+    f = newSurveyForm();
+    projects = [emptyRow(), emptyRow(), emptyRow()];
+    surveyFiles = [];
+    imageBusy = {};
+    releaseHeldImages();
+    restored = filesMissing = false;
+    wizard.restart();
+    await tick();
+    document.getElementById('sf-title')?.focus();
+  }
 
   // ------------------------------------------------------------------ steps
   const [NAME, OPTIONS, RULES, CHECK] = [0, 1, 2, 3];
@@ -331,6 +355,7 @@
         descriptionMd: withoutHeld(payload.descriptionMd),
         projects: submitted.map((p) => ({ title: p.title, descriptionMd: withoutHeld(p.descriptionMd), capacity: p.capacity })),
       });
+      clearSurveyDraft();
       await tick();
       window.scrollTo({ top: 0 });
       if (heldImages.size) await uploadHeldImages(created!, submitted);
@@ -437,6 +462,13 @@
 {:else}
   <form class="mx-auto max-w-2xl space-y-5" onsubmit={submit} onfocusout={problems.blur} oninput={clearError} novalidate>
     <Stepper {steps} current={step} label={t('create.steps')} onselect={(i) => goTo(i)} />
+
+    {#if restored}
+      <div class="alert-info flex flex-wrap items-center justify-between gap-x-6 gap-y-1" data-testid="draft">
+        <p class="min-w-0 flex-1 basis-60">{t('draft.restored')}{#if filesMissing}{' '}{t('draft.files')}{/if}</p>
+        <button type="button" class="link py-3" onclick={discardDraft}>{t('draft.discard')}</button>
+      </div>
+    {/if}
 
     <div class="card">
       <StepPanel active={step === NAME} title={t('create.qName')}>

@@ -169,3 +169,57 @@ test('an imported description can be cleared, and private results are not offere
   await expect(page.getByText(/^The results are set to “Private”/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy message with link' })).toHaveCount(0);
 });
+
+test('new survey: a draft survives reloading without the codes, and can be discarded', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const title = page.getByLabel('Title', { exact: true });
+  const draft = page.getByTestId('draft');
+  const stored = () => page.evaluate(() => localStorage.getItem('draft-new-survey'));
+  await page.goto('/new');
+  await expect(title).toBeVisible();
+  await expect(draft).toHaveCount(0);
+  expect(await stored()).toBeNull();
+  await title.fill('Project week');
+  await next(page);
+  await fillOptions(page, [['Robotics', 4]]);
+  await next(page);
+  await page.getByText('More settings').click();
+  const code = await page.getByLabel('Access code', { exact: true }).inputValue();
+  expect(await stored()).toContain('Robotics');
+  expect(await stored()).not.toContain(code);
+
+  await page.reload();
+  await expect(draft).toContainText('Your draft is back');
+  await expect(title).toHaveValue('Project week');
+  await next(page);
+  await expect(page.getByRole('textbox', { name: 'Option title' }).first()).toHaveValue('Robotics');
+  await expect(page.getByRole('spinbutton').first()).toHaveValue('4');
+
+  // Discarding asks first, then starts over.
+  await page.getByRole('button', { name: 'Discard draft' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Discard the draft “Project week”?');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(draft).toBeVisible();
+  await page.getByRole('button', { name: 'Discard draft' }).click();
+  await dialog.getByRole('button', { name: 'Discard draft' }).click();
+  await expect(title).toHaveValue('');
+  await expect(title).toBeFocused();
+  await expect(draft).toHaveCount(0);
+  await page.reload();
+  await expect(title).toHaveValue('');
+  await expect(draft).toHaveCount(0);
+
+  // Creating the survey removes the draft.
+  await title.fill('Project week');
+  await next(page);
+  await next(page);
+  await next(page);
+  await create(page);
+  expect(await stored()).toBeNull();
+  await page.goto('/new');
+  await expect(title).toHaveValue('');
+  expect(errors).toEqual([]);
+});

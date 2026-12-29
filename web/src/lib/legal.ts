@@ -107,7 +107,7 @@ Die Zuteilung wird **direkt im Browser der Lehrenden** berechnet. Das Rechenprog
 
 ## 8. Cookies und lokaler Speicher
 
-Es werden ausschließlich **technisch notwendige Cookies** gesetzt, um eine Anmeldung (Admin-Bereich, Zugangscode, Ergebniscode) für die Dauer einer Sitzung zu halten (§ 25 Abs. 2 Nr. 2 TDDDG). Im lokalen Speicher Ihres Browsers werden Ihre Einstellungen für Sprache und Farbschema sowie – nur auf Ihrem Gerät – ein Entwurf Ihrer Antwort gespeichert, bis Sie sie absenden. Diese Daten verlassen Ihr Gerät nicht und können jederzeit über die Browsereinstellungen gelöscht werden.
+Es werden ausschließlich **technisch notwendige Cookies** gesetzt, um eine Anmeldung (Admin-Bereich, Zugangscode, Ergebniscode) für die Dauer einer Sitzung zu halten (§ 25 Abs. 2 Nr. 2 TDDDG). Im lokalen Speicher Ihres Browsers werden Ihre Einstellungen für Sprache und Farbschema sowie – nur auf Ihrem Gerät – ein Entwurf Ihrer Antwort gespeichert, bis Sie sie absenden. Beim Anlegen einer Umfrage wird dort ebenso ein Entwurf (Titel, Beschreibungen, Wahlmöglichkeiten und Regeln, ohne Zugangscodes und Dateien) gespeichert, bis Sie die Umfrage erstellen oder den Entwurf verwerfen. Diese Daten verlassen Ihr Gerät nicht und können jederzeit über die Browsereinstellungen gelöscht werden.
 
 ## 9. Speicherdauer
 
@@ -166,7 +166,7 @@ The allocation is calculated **directly in the lecturer's browser**. The calcula
 
 ## 8. Cookies and local storage
 
-Only **technically necessary cookies** are set, to keep a sign-in (admin area, access code, results code) for the duration of a session (§ 25 (2) no. 2 TDDDG). Your browser's local storage keeps your language and colour-scheme settings and – on your device only – a draft of your answer until you submit it. This data does not leave your device and can be deleted at any time in your browser settings.
+Only **technically necessary cookies** are set, to keep a sign-in (admin area, access code, results code) for the duration of a session (§ 25 (2) no. 2 TDDDG). Your browser's local storage keeps your language and colour-scheme settings and – on your device only – a draft of your answer until you submit it. While you set up a survey, a draft of it (title, descriptions, options and rules, without access codes and files) is kept there in the same way until you create the survey or discard the draft. This data does not leave your device and can be deleted at any time in your browser settings.
 
 ## 9. Retention
 

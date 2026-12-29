@@ -8,7 +8,7 @@ export const ignoreDoubleClick = (e: MouseEvent) => {
 
 /**
  * Steps of a guided form. The step lives in the browser history, so Back goes one step back and keeps the input. After a
- * reload the form is empty and starts at the first step again.
+ * reload the form starts at the first step again.
  */
 export class Wizard {
   /** Furthest step reached so far: earlier ones can be opened directly. */
@@ -28,6 +28,12 @@ export class Wizard {
     this.reached = Math.max(this.reached, step);
     // The whole address: an empty one would drop the key after the #.
     if (step !== this.step) pushState(window.location.href, { step });
+  }
+
+  /** Starts over at the first step, with the later ones closed again. */
+  restart() {
+    this.go(0);
+    this.reached = 0;
   }
 
   next() {
