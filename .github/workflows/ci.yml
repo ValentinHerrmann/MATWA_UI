@@ -69,6 +69,6 @@ jobs:
           git -c http.extraheader="$auth" fetch -q --no-tags --depth 1 origin "+${REF}:refs/ci/head"
           git checkout -q --detach refs/ci/head
       - name: Build image
-        run: docker build --build-arg APP_VERSION=ci -t matwa-survey:ci .
+        run: docker build --pull --build-arg APP_VERSION=ci -t matwa-survey:ci .
       - name: Smoke test (migrate, health, non-root, graceful stop)
         run: scripts/smoke-test-image.sh matwa-survey:ci ci
