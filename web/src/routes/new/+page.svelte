@@ -10,9 +10,9 @@
   import { adminLink as buildAdminLink } from '$lib/links';
   import { i18n, t, tCount, tError } from '$lib/i18n/index.svelte';
   import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
-  import { changed, Problems, rulesProblem, titleProblem, validPlaces, type Problem } from '$lib/problems.svelte';
+  import { changed, hasNote, Problems, rulesProblem, titleProblem, validPlaces, type Problem } from '$lib/problems.svelte';
   import { ask } from '$lib/ask.svelte';
-  import { clearSurveyDraft, loadSurveyDraft, saveSurveyDraft } from '$lib/surveyDraft';
+  import { openDraft, type DraftSlot } from '$lib/surveyDraft';
   import { ignoreDoubleClick, Wizard } from '$lib/wizard.svelte';
   import CopyField from '$components/CopyField.svelte';
   import FieldError from '$components/FieldError.svelte';
@@ -32,10 +32,10 @@
   let config = $state<PublicConfigDto | null>(null);
   let creationKey = $state('');
   // What was typed last time comes back after a reload or a visit to another page.
-  const draft = loadSurveyDraft();
-  let restored = $state(draft !== null);
-  let filesMissing = $state(draft?.filesMissing ?? false);
-  let f = $state(draft?.form ?? newSurveyForm());
+  let draft = $state.raw<DraftSlot | null>(null);
+  let restored = $state(false);
+  let filesMissing = $state(false);
+  let f = $state(newSurveyForm());
   type Row = { key: number; title: string; descriptionMd: string; capacity: number; files?: ImportFile[]; open?: boolean };
   // Stable row keys: removing a row must not shift another row's text field (and its running image uploads).
   let nextKey = 0;
@@ -45,7 +45,7 @@
     if (row) delete imageBusy[`p${row.key}`];
   }
   /** Three empty rows to start with: the options are the heart of the survey and should be obvious. */
-  let projects = $state<Row[]>(draft?.options.length ? draft.options.map((o) => ({ ...emptyRow(), ...o })) : [emptyRow(), emptyRow(), emptyRow()]);
+  let projects = $state<Row[]>([emptyRow(), emptyRow(), emptyRow()]);
   let attachInput: HTMLInputElement | undefined = $state();
   let attachRow = $state(0);
   let attachWarning = $state<string | null>(null);
@@ -95,12 +95,29 @@
   let saved = $state(false);
   const savedCheck = new Check(() => (saved ? null : t('create.saveFirst')));
 
+  let left = false;
+  onDestroy(() => {
+    left = true;
+    draft?.close();
+  });
+  onMount(async () => {
+    const slot = await openDraft();
+    if (left) return slot.close();
+    const d = slot.load();
+    if (d) {
+      f = d.form;
+      if (d.options.length) projects = d.options.map((o) => ({ ...emptyRow(), ...o }));
+      filesMissing = d.filesMissing;
+      restored = true;
+    }
+    draft = slot;
+  });
   onMount(async () => {
     config = await api.get<PublicConfigDto>('/api/config');
   });
 
   $effect(() => {
-    if (!created) saveSurveyDraft({ form: f, options: projects, filesMissing: filesMissing || surveyFiles.length > 0 || projects.some((p) => !!p.files?.length) });
+    if (!created) draft?.save({ form: f, options: projects, filesMissing: filesMissing || surveyFiles.length > 0 || projects.some((p) => !!p.files?.length) });
   });
   async function discardDraft() {
     const title = f.title.trim();
@@ -143,6 +160,7 @@
   const problems = new Problems(() => problem(step));
   async function showProblem(p: Problem) {
     problems.current = p;
+    if (!hasNote(p.fields[0]!)) error = p.text;
     if (p.fields.some((x) => !x.startsWith('projects') && !['title', 'minRank', 'maxRank', 'closesAt'].includes(x))) moreOpen = true;
     await tick();
     document.querySelector<HTMLElement>('section:not([hidden]) [aria-invalid="true"]')?.focus();
@@ -355,7 +373,7 @@
         descriptionMd: withoutHeld(payload.descriptionMd),
         projects: submitted.map((p) => ({ title: p.title, descriptionMd: withoutHeld(p.descriptionMd), capacity: p.capacity })),
       });
-      clearSurveyDraft();
+      draft?.clear();
       await tick();
       window.scrollTo({ top: 0 });
       if (heldImages.size) await uploadHeldImages(created!, submitted);
@@ -459,7 +477,7 @@
       </div>
     </Fold>
   </div>
-{:else}
+{:else if draft}
   <form class="mx-auto max-w-2xl space-y-5" onsubmit={submit} onfocusout={problems.blur} oninput={clearError} novalidate>
     <Stepper {steps} current={step} label={t('create.steps')} onselect={(i) => goTo(i)} />
 

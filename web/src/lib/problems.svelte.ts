@@ -1,7 +1,7 @@
-import { MAX_CAPACITY } from '@matwa/shared';
+import { MAX_CAPACITY, MAX_PROJECTS } from '@matwa/shared';
 import { toButton } from './check.svelte';
 import { t } from './i18n/index.svelte';
-import { surveyPayload, type SurveyForm } from './surveyForm';
+import { maxExpiryDate, surveyPayload, type SurveyForm } from './surveyForm';
 
 /** What is wrong, and the fields it is about. The message stands below the first one. */
 export interface Problem {
@@ -14,6 +14,7 @@ export const titleProblem = (f: SurveyForm): Problem | null => (f.title.trim() ?
 export function rulesProblem(f: SurveyForm): Problem | null {
   const [min, max] = [Number(f.minRank), Number(f.maxRank)];
   if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || min > max) return { text: t('create.badRanks'), fields: ['minRank', 'maxRank'] };
+  if (max > MAX_PROJECTS) return { text: t('create.tooManyRanks', { max: MAX_PROJECTS }), fields: ['maxRank'] };
   const short = [...(f.accessCode.trim().length < 6 ? ['accessCode'] : []), ...(f.resultsMode === 'code' && f.resultsCode.trim().length < 6 ? ['resultsCode'] : [])];
   if (short.length) return { text: t('create.badCode'), fields: short };
   try {
@@ -21,8 +22,13 @@ export function rulesProblem(f: SurveyForm): Problem | null {
   } catch {
     return { text: t('create.badDate'), fields: f.expiryDate ? ['closesAt', 'expiresAt'] : ['expiresAt'] };
   }
+  // surveyPayload would shorten it without a word.
+  if (f.expiryDate > maxExpiryDate(f.timezone)) return { text: t('create.expiryTooLate'), fields: ['expiresAt'] };
   return null;
 }
+
+/** The fields with a place for a message below them; any other problem needs a general one. */
+export const hasNote = (field: string) => /^(title|minRank|maxRank|closesAt|expiresAt|accessCode|resultsCode|projects\.\d+\.capacity)$/.test(field);
 
 export const validPlaces = (n: unknown) => Number.isInteger(n) && Number(n) >= 1 && Number(n) <= MAX_CAPACITY;
 

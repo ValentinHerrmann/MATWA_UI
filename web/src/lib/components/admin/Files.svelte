@@ -89,27 +89,49 @@
     });
   }
   // Renaming happens in the row: Enter or leaving the field saves, Escape or an empty name does not.
+  // The field stays open until the new name is stored, so that a failure does not lose it.
   let renaming = $state<string | null>(null);
   let newName = $state('');
   let renameInput: HTMLInputElement | undefined = $state();
+  let saving = $state(false);
+  let nameFailed = $state(false);
+  let savingDone: Promise<unknown> = Promise.resolve();
   async function rename(f: FileDto) {
+    // Leaving another name for this button saves that one first; if that fails, it stays open.
+    if (saving) await savingDone;
+    if (nameFailed && renameInput) return renameInput.focus();
+    nameFailed = false;
     newName = f.filename;
     renaming = f.uuid;
     await tick();
     renameInput?.focus();
     renameInput?.setSelectionRange(0, newName.lastIndexOf('.') > 0 ? newName.lastIndexOf('.') : newName.length);
   }
-  async function stopRenaming(f: FileDto) {
+  function closeName() {
+    if (nameFailed) act.error = null;
+    nameFailed = false;
     renaming = null;
+  }
+  async function stopRenaming(f: FileDto) {
+    closeName();
     await tick();
     document.getElementById(`rename-${f.uuid}`)?.focus();
   }
-  function saveName(f: FileDto, byKey = false) {
-    if (renaming !== f.uuid) return;
+  async function saveName(f: FileDto, byKey = false) {
+    if (renaming !== f.uuid || saving) return;
     const filename = newName.trim();
-    if (byKey) void stopRenaming(f);
-    else renaming = null;
-    if (filename && filename !== f.filename) void patch(f, { filename });
+    if (filename && filename !== f.filename) {
+      saving = true;
+      const done = patch(f, { filename });
+      savingDone = done;
+      nameFailed = !(await done);
+      saving = false;
+      if (nameFailed) return;
+    }
+    // Whoever moved on meanwhile keeps the focus where it is.
+    const here = document.activeElement === renameInput || document.activeElement === document.body;
+    if (byKey && here) await stopRenaming(f);
+    else closeName();
   }
 </script>
 
@@ -159,7 +181,7 @@
   </section>
   {/if}
 
-  {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
+  {#if act.error}<p id="files-error" class="alert-error" role="alert">{act.error}</p>{/if}
 
   <section class="card">
   {#if survey.files.length === 0}
@@ -202,12 +224,19 @@
                       bind:value={newName}
                       maxlength="200"
                       aria-label={t('files.rename')}
-                      onblur={() => saveName(f)}
+                      readonly={saving}
+                      aria-invalid={nameFailed}
+                      aria-describedby={nameFailed ? 'files-error' : undefined}
+                      onblur={(e) => {
+                        // Only the window lost the focus: the person is still typing here.
+                        if (document.activeElement !== e.currentTarget) void saveName(f);
+                      }}
                       onkeydown={(e) => {
-                        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                        // While an input method is composing, these keys belong to it.
+                        if (e.isComposing || (e.key !== 'Enter' && e.key !== 'Escape')) return;
                         e.preventDefault(); // the focus goes to "Rename": the same key must not press it
-                        if (e.key === 'Enter') saveName(f, true);
-                        else void stopRenaming(f);
+                        if (e.key === 'Enter') void saveName(f, true);
+                        else if (!saving) void stopRenaming(f);
                       }}
                     />
                   {/if}

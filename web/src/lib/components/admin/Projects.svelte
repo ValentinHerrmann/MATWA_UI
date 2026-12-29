@@ -64,6 +64,7 @@
   });
 
   function openNew() {
+    act.error = null;
     originalMd = '';
     editing = { id: null, title: '', descriptionMd: '', capacity: 1 };
     preview = false;
@@ -72,6 +73,7 @@
     editOpen = true;
   }
   function openEdit(p: ProjectDto) {
+    act.error = null;
     originalMd = p.descriptionMd;
     editing = { id: p.id, title: p.title, descriptionMd: p.descriptionMd, capacity: p.capacity };
     preview = ro;
@@ -81,9 +83,14 @@
   }
 
   const act = new Action();
+  /** About the places typed in the list. Not part of `act.error`, which the dialog shows as well. */
+  let placesError = $state<string | null>(null);
   const named = new Check(() => (editing.title.trim() ? null : t('options.titleMissing')));
   const places = new Check(() => (validPlaces(editing.capacity) ? null : t('create.badPlaces')));
-  const run = (fn: () => Promise<unknown>) => act.run(async () => { await fn(); await reload(); });
+  const run = (fn: () => Promise<unknown>) => {
+    placesError = null;
+    return act.run(async () => { await fn(); await reload(); });
+  };
 
   /** Saves the option; `keepOpen` turns a new option into an edited one, so attachments can be added right away. */
   async function save(keepOpen = false) {
@@ -226,9 +233,11 @@
   function setCapacity(p: ProjectDto, input: HTMLInputElement) {
     const n = Number(input.value);
     act.error = null;
+    placesError = null;
     if (!validPlaces(n)) {
       input.value = String(p.capacity); // rejected: show the stored value again
-      act.error = t('create.badPlaces');
+      // The message moves the list down: let the click that left the field finish first.
+      setTimeout(() => (placesError = t('create.badPlaces')), 150);
       return;
     }
     if (n === p.capacity) return;
@@ -255,6 +264,7 @@
   </StepIntro>
 
   {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
+  {#if placesError}<p class="alert-error" role="alert">{placesError}</p>{/if}
   {#if importProgress}<p class="text-sm" role="status">{importProgress}</p>{/if}
   {#if importStopped}<p class="alert-error" role="alert">{importStopped}</p>{/if}
   {#if importFailed.length}

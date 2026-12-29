@@ -630,6 +630,20 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await expect(page.getByRole('cell', { name: 'data.zip' })).toBeVisible();
   await actions.click();
   await newName.fill('renamed.zip');
+  // Switching windows and confirming a word of an input method do not save yet.
+  await newName.evaluate((el) => {
+    el.dispatchEvent(new FocusEvent('blur'));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+  });
+  await expect(newName).toBeFocused();
+  await expect(newName).toBeEditable();
+  // A failure keeps the typed name for another try.
+  await page.route('**/files/*', (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(newName).toHaveValue('renamed.zip');
+  await expect(newName).toBeFocused();
+  await page.unroute('**/files/*');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('cell', { name: 'renamed.zip' })).toBeVisible();
   await expect(dialog).toBeHidden();
@@ -638,6 +652,14 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await expect(page.getByText('No files yet.')).toBeVisible();
   // Going back closes a question that belongs to the page left behind.
   await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  // A deletion date that is too late is refused, not shortened.
+  const expiry = page.getByLabel('Delete on');
+  const allowed = await expiry.inputValue();
+  await expiry.fill(`${new Date().getFullYear() + 3}-01-01`);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('The deletion date can be at most one year ahead.')).toBeVisible();
+  await expect(expiry).toBeFocused();
+  await expiry.fill(allowed);
   await page.getByText('New admin link, new PIN, new keys').click();
   await page.getByRole('button', { name: 'Re-encrypt with new keys' }).click();
   await expect(dialog).toBeVisible();

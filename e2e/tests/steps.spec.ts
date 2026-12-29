@@ -170,12 +170,47 @@ test('an imported description can be cleared, and private results are not offere
   await expect(page.getByRole('button', { name: 'Copy message with link' })).toHaveCount(0);
 });
 
+test('new survey: two tabs keep separate drafts, and rejected fields always say why', async ({ page }) => {
+  const other = await page.context().newPage();
+  await page.goto('/new');
+  await page.getByLabel('Title', { exact: true }).fill('First survey');
+  await other.goto('/new');
+  await expect(other.getByLabel('Title', { exact: true })).toHaveValue('');
+  await other.getByLabel('Title', { exact: true }).fill('Second survey');
+  await page.reload();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('First survey');
+  // A closed tab leaves its draft to the next one.
+  await other.close();
+  const third = await page.context().newPage();
+  await third.goto('/new');
+  await expect(third.getByLabel('Title', { exact: true })).toHaveValue('Second survey');
+  await third.close();
+
+  await next(page);
+  await next(page);
+  await page.getByLabel('Maximum number of choices').fill('500');
+  await next(page);
+  await expect(page.getByText('The maximum can be at most 200.')).toBeVisible();
+  await expect(page.getByLabel('Maximum number of choices')).toBeFocused();
+  await page.getByLabel('Maximum number of choices').fill('3');
+  await next(page);
+
+  // The server rejects a field that has no place for a message of its own.
+  await page.route('**/api/surveys', (r) => r.fulfill({ status: 400, json: { error: { code: 'VALIDATION', message: 'x', details: [{ path: ['descriptionMd'] }] } } }));
+  await page.getByRole('button', { name: 'Create survey' }).click();
+  const alert = page.getByRole('alert');
+  const text = (await alert.innerText()).replace(/\s*Change$/, '');
+  await alert.getByRole('button', { name: 'Change' }).click();
+  await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
+  await expect(alert).toHaveText(text);
+});
+
 test('new survey: a draft survives reloading without the codes, and can be discarded', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   const title = page.getByLabel('Title', { exact: true });
   const draft = page.getByTestId('draft');
-  const stored = () => page.evaluate(() => localStorage.getItem('draft-new-survey'));
+  const stored = () => page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('draft-new-survey:'))?.[1] ?? null);
   await page.goto('/new');
   await expect(title).toBeVisible();
   await expect(draft).toHaveCount(0);

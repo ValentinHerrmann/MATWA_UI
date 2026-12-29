@@ -22,7 +22,7 @@
       <input id="sf-max" type="number" class="input" min="1" max="200" bind:value={f.maxRank} data-field="maxRank" aria-invalid={invalid('maxRank')} aria-describedby="sf-min-error" />
     </div>
   </div>
-  <FieldError text={note('minRank')} id="sf-min" />
+  <FieldError text={note('minRank') ?? note('maxRank')} id="sf-min" />
   {#if mode === 'edit'}<p class="hint">{t('settings.rankChangeHint')}</p>{/if}
 </div>
 <div class="max-w-sm">

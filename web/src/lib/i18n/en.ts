@@ -732,6 +732,8 @@ export const en: Record<keyof typeof de, string> = {
   'create.moreHint': 'Access code, results, comment, random option, deletion date',
   'create.titleMissing': 'Give your survey a name.',
   'create.badRanks': 'The minimum must be at least 1 and not above the maximum.',
+  'create.tooManyRanks': 'The maximum can be at most {max}.',
+  'create.expiryTooLate': 'The deletion date can be at most one year ahead.',
   'create.badCode': 'Codes need at least 6 characters.',
   'create.rowDetails': 'Description and files for option {n}',
   'create.sumNoOptions': 'None yet, you can add them later',

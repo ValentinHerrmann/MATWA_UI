@@ -730,6 +730,8 @@ export const de = {
   'create.moreHint': 'Zugangscode, Ergebnisse, Kommentar, Zufallsplatz, Löschdatum',
   'create.titleMissing': 'Gib deiner Umfrage einen Namen.',
   'create.badRanks': 'Das Minimum muss mindestens 1 sein und darf nicht über dem Maximum liegen.',
+  'create.tooManyRanks': 'Das Maximum darf höchstens {max} sein.',
+  'create.expiryTooLate': 'Das Löschdatum darf höchstens ein Jahr in der Zukunft liegen.',
   'create.badCode': 'Codes brauchen mindestens 6 Zeichen.',
   'create.rowDetails': 'Beschreibung und Dateien zu Wahlmöglichkeit {n}',
   'create.sumNoOptions': 'Noch keine, du kannst sie später ergänzen',
