@@ -71,7 +71,7 @@ test('the read-only demo shows every step and saves nothing', async ({ page, con
   await add.first().click();
   await add.first().click();
   await next(student);
-  await student.getByRole('button', { name: 'Submit', exact: true }).click();
+  await student.getByRole('button', { name: 'Send my choices' }).click();
   await expect(student.getByTestId('demo-not-saved')).toBeVisible();
 
   await page.reload();

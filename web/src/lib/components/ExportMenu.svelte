@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { t } from '$lib/i18n/index.svelte';
   let { items, label = '', align = 'right', size = '' }: { items: ExportItem[]; label?: string; align?: 'left' | 'right'; size?: '' | 'sm' } = $props();
   let el: HTMLDetailsElement | undefined = $state();
@@ -28,6 +29,22 @@
     if (el) el.open = false;
     i.onclick();
   }
+  /** Arrow keys move through the menu; Escape closes it and returns to its button. */
+  function onKey(e: KeyboardEvent) {
+    if (!el?.open) return;
+    if (e.key === 'Escape') {
+      e.preventDefault(); // inside a dialog: close the menu, not the dialog
+      el.open = false;
+      el.querySelector('summary')?.focus();
+      return;
+    }
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!step || !el.contains(document.activeElement)) return;
+    e.preventDefault();
+    const entries = [...el.querySelectorAll<HTMLElement>('[role=menuitem]')];
+    const at = entries.indexOf(document.activeElement as HTMLElement);
+    entries[(at + step + entries.length + (at < 0 && step < 0 ? 1 : 0)) % entries.length]?.focus();
+  }
   function onWindowClick(e: MouseEvent) {
     if (el?.open && !el.contains(e.target as Node)) el.open = false;
   }
@@ -35,16 +52,16 @@
 
 <svelte:window
   onclick={onWindowClick}
-  onkeydown={(e) => e.key === 'Escape' && el?.open && (el.open = false)}
+  onkeydown={onKey}
   onscroll={() => el?.open && (el.open = false)}
   onresize={() => el?.open && (el.open = false)}
 />
 
 <details bind:this={el} class="inline-block" ontoggle={place}>
   <summary class="btn-secondary {size === 'sm' ? 'btn-sm' : ''} cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-    <svg viewBox="0 0 20 20" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" stroke-linecap="round" stroke-linejoin="round" /></svg>
+    <Icon name="download" class="h-4 w-4" />
     {label || t('export.button')}
-    <span aria-hidden="true" class="text-[10px]">▾</span>
+    <Icon name="down" class="h-3.5 w-3.5" />
   </summary>
   {#if isOpen}
   <div
@@ -53,7 +70,7 @@
     role="menu"
   >
     {#each items as i, k (k)}
-      <button type="button" role="menuitem" class="block w-full px-3 py-2.5 text-left sm:py-2 text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800" onclick={() => pick(i)}>
+      <button type="button" role="menuitem" class="block min-h-[44px] w-full px-3 py-2 text-left text-sm hover:bg-neutral-100 dark:hover:bg-neutral-800" onclick={() => pick(i)}>
         {i.label}
         {#if i.hint}<span class="block text-xs text-neutral-600 dark:text-neutral-400">{i.hint}</span>{/if}
       </button>

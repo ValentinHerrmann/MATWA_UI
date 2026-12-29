@@ -1,9 +1,12 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import { onDestroy, tick } from 'svelte';
   import { fillRandomly, isRandomEntry, parseMatching, ParseError, rankProfile, type AllocationDto, type InstanceDto } from '@matwa/shared';
   import { Action, reasonMessage } from '$lib/action.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api, ApiError } from '$lib/api';
+  import { Check } from '$lib/check.svelte';
+  import FieldError from '../FieldError.svelte';
   import { ask } from '$lib/ask.svelte';
   import { CalcProgress, type VariantResult } from '$lib/calcProgress.svelte';
   import { copyText, downloadText, formatDate } from '$lib/format';
@@ -144,7 +147,9 @@
   let pasteOpen = $state(false);
   let pasteText = $state('');
   let pasteAlg = $state('');
+  const pasted = new Check(() => (pasteText.trim() ? null : t('matching.pasteMissing')));
   async function submitPaste() {
+    if (!pasted.passes('paste-text')) return;
     const ok = await paste.run(
       () => saveAllocation('paste', pasteAlg.trim() || t('matching.pasted'), pasteText),
       (e) => (e instanceof ParseError ? t('matching.parseError', { msg: e.message }) : null),
@@ -231,8 +236,8 @@
   }
   function remove(a: AllocationDto) {
     void ask({
-      title: nameOf(a),
-      text: t('matching.confirmDelete'),
+      title: t('matching.confirmDelete', { name: nameOf(a) }),
+      text: t('common.cannotUndo'),
       action: t('common.delete'),
       danger: true,
       run: async () => {
@@ -295,6 +300,10 @@
       .sort((x, y) => collator.compare(names.get(x) ?? '', names.get(y) ?? ''));
   });
   async function saveEdit() {
+    if (editOver) {
+      document.getElementById('adjust-over')?.focus(); // says what to change
+      return;
+    }
     if (!editInst || !editBase) return;
     const [base, ei] = [editBase, editInst];
     const ok = await edit.run(() =>
@@ -393,9 +402,9 @@
           <button class="btn-secondary btn-sm" onclick={() => copyText(inst!.text)}>{t('matching.copyText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => downloadText(`matwa-${survey.slug}.txt`, inst!.text)}>{t('matching.downloadText')}</button>
           <button class="btn-secondary btn-sm" onclick={() => downloadText(`matwa-${survey.slug}-legend.tsv`, legend)}>{t('matching.downloadLegend')}</button>
-          {#if !ro}<button class="btn-secondary btn-sm" onclick={() => (pasteOpen = true)}>{t('matching.pasteManual')}</button>{/if}
+          {#if !ro}<button class="btn-secondary btn-sm" onclick={() => { pasted.clear(); pasteOpen = true; }}>{t('matching.pasteManual')}</button>{/if}
         {/if}
-        <a class="btn-ghost btn-sm" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">{t('matching.openMatwa')} ↗</a>
+        <a class="btn-ghost btn-sm" href="https://matwa.optimalmatching.com/" target="_blank" rel="noopener noreferrer">{t('matching.openMatwa')}<Icon name="external" class="h-4 w-4" /></a>
       </div>
       {#if inst && showText}
         <div class="grid gap-3 md:grid-cols-2">
@@ -474,7 +483,7 @@
   {#if detail}
     <AllocationView allocation={detail} {subs} projects={survey.projects} title={survey.title} />
     <details class="mt-6 text-xs">
-      <summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('alloc.technical')}</summary>
+      <summary class="hit w-fit cursor-pointer text-neutral-600 dark:text-neutral-400">{t('alloc.technical')}</summary>
       <dl class="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
         <div><dt class="text-neutral-600 dark:text-neutral-400">{t('matching.algorithmName')}</dt><dd>{detail.algorithm}</dd></div>
         <div><dt class="text-neutral-600 dark:text-neutral-400">{t('matching.avgRank')}</dt><dd class="tabular-nums">{detail.stats.averageRank?.toFixed(2) ?? '–'}</dd></div>
@@ -507,9 +516,12 @@
         </li>
       {/each}
     </ul>
-    <div class="flex flex-wrap items-center gap-3">
-      <input class="input py-1 sm:max-w-xs" type="search" bind:value={editQuery} placeholder={t('matching.searchName')} aria-label={t('matching.searchName')} />
-      <label class="flex items-center gap-2 text-sm"><input type="checkbox" checked={editOnlyIssues} onchange={(e) => setOnlyIssues((e.target as HTMLInputElement).checked)} /> {t('matching.onlyIssues')}</label>
+    <div class="flex flex-wrap items-end gap-3">
+      <div class="w-full sm:max-w-xs">
+        <label class="label" for="adjust-search">{t('matching.searchName')}</label>
+        <input id="adjust-search" class="input" type="search" bind:value={editQuery} />
+      </div>
+      <label class="check"><input type="checkbox" checked={editOnlyIssues} onchange={(e) => setOnlyIssues((e.target as HTMLInputElement).checked)} /> {t('matching.onlyIssues')}</label>
     </div>
   </div>
   <!-- Phones: name and rank on one line, the full-width choice below. -->
@@ -521,7 +533,7 @@
           <td class="py-1.5 pr-2 break-anywhere max-sm:p-0 max-sm:font-medium">{names.get(sid)}</td>
           <td class="w-24 text-xs max-sm:w-auto max-sm:text-right {r === 1 ? 'text-emerald-700 dark:text-emerald-400' : r === null && !randomIds.has(sid) ? 'text-red-600 dark:text-red-400' : 'text-neutral-600 dark:text-neutral-400'}">{randomIds.has(sid) ? t('subs.random') : r === null ? '—' : t('matching.choiceN', { n: r })}</td>
           <td class="py-1.5 max-sm:col-span-2 max-sm:pt-1 max-sm:pb-0">
-            <select class="input py-1 max-sm:py-2" bind:value={editAssign[sid]} aria-label={names.get(sid)}>
+            <select class="input" bind:value={editAssign[sid]} aria-label={names.get(sid)}>
               <option value={null}>{t('alloc.withoutPlace')}</option>
               {#each activeProjects as p (p.id)}
                 {@const pr = rankOf(sid, p.id)}
@@ -530,15 +542,17 @@
             </select>
           </td>
         </tr>
+      {:else}
+        <tr class="max-sm:block"><td colspan="3" class="py-6 text-center text-neutral-600 max-sm:block dark:text-neutral-400"><p>{t('subs.noMatch')}</p><button type="button" class="btn-secondary mt-3" onclick={() => { editQuery = ''; setOnlyIssues(false); }}>{t('common.clearFilters')}</button></td></tr>
       {/each}
     </tbody>
   </table>
-  {#if editOver}<p class="alert-warn mt-3">{t('matching.overCapacity')}</p>{/if}
+  {#if editOver}<p id="adjust-over" tabindex="-1" class="alert-warn mt-3" role="alert">{t('matching.overCapacity')}</p>{/if}
   {#if ro}<p class="alert-info mt-3">{t('demo.adjustReadonly')}</p>{/if}
   {#if edit.error}<p class="alert-error mt-3">{edit.error}</p>{/if}
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={editOver || edit.busy || ro} onclick={saveEdit}>{t('matching.saveAsNew')}</button>
+    <button class="btn-primary" disabled={edit.busy || ro} onclick={saveEdit}>{t('matching.saveAsNew')}</button>
   {/snippet}
 </Modal>
 
@@ -549,11 +563,15 @@
       <label class="label" for="palg">{t('matching.algorithmName')}</label>
       <input id="palg" class="input" bind:value={pasteAlg} placeholder="Greedy (1-sided preferences)" />
     </div>
-    <textarea class="input min-h-48 font-mono text-xs" bind:value={pasteText} placeholder="Student 1 matched with project 2, supervised by Lecturer 1"></textarea>
-    {#if paste.error}<p class="alert-error">{paste.error}</p>{/if}
+    <div>
+      <label class="label" for="paste-text">{t('matching.pasteLabel')}</label>
+      <textarea id="paste-text" class="input min-h-48 font-mono text-xs" bind:value={pasteText} onblur={pasted.blur} oninput={pasted.clear} aria-invalid={!!pasted.error} aria-describedby="paste-text-error" placeholder="Student 1 matched with project 2, supervised by Lecturer 1"></textarea>
+      <FieldError text={pasted.error} id="paste-text" />
+    </div>
+    {#if paste.error}<p class="alert-error" role="alert">{paste.error}</p>{/if}
   </div>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (pasteOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={!pasteText.trim()} onclick={submitPaste}>{t('common.save')}</button>
+    <button class="btn-primary" disabled={paste.busy} onclick={submitPaste}>{t('common.save')}</button>
   {/snippet}
 </Modal>

@@ -32,19 +32,19 @@
       <span class="min-w-0 truncate text-sm font-medium" title={file.filename}>{file.filename}</span>
       <span class="shrink-0 text-xs text-neutral-600 dark:text-neutral-400">{formatBytes(file.size)}</span>
     </p>
-    <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+    <div class="mt-1 flex flex-wrap items-center gap-x-4">
       {#if file.missing}
         <span class="text-sm text-red-700 dark:text-red-400">{t('files.missing')}</span>
       {:else}
         {#if file.kind === 'other'}
           <span class="text-sm text-amber-800 dark:text-amber-300" title={t('files.unusualHint')}>{t('files.unusual')}</span>
         {:else}
-          <button type="button" class="link" onclick={toggle} aria-expanded={open}>{open ? t('common.hide') : t('files.view')}</button>
+          <button type="button" class="link py-3" onclick={toggle} aria-expanded={open}>{open ? t('common.hide') : t('files.view')}</button>
         {/if}
         {#if file.kind === 'pdf'}
-          <a class="link" href={href} target="_blank" rel="noopener noreferrer">{t('files.openTab')}</a>
+          <a class="link py-3" href={href} target="_blank" rel="noopener noreferrer">{t('files.openTab')}</a>
         {/if}
-        <a class="link" href="{href}?download=1" download={file.filename}>{t('files.download')}</a>
+        <a class="link py-3" href="{href}?download=1" download={file.filename}>{t('files.download')}</a>
       {/if}
     </div>
   </div>

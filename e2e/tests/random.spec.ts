@@ -43,7 +43,7 @@ test('random option: chosen by a student, added for missing students, drawn afte
     student.on('pageerror', (e) => errors.push(String(e)));
     await student.goto(link.pathname + link.hash);
     await student.getByLabel('Access code').fill(accessCode);
-    await student.getByRole('button', { name: 'Continue' }).click();
+    await student.getByRole('button', { name: 'Open survey' }).click();
     await student.getByLabel('Name', { exact: true }).fill(name);
     await next(student);
     if (pick) await student.getByRole('button', { name: `Add “${pick}”` }).click();
@@ -54,7 +54,7 @@ test('random option: chosen by a student, added for missing students, drawn afte
       await student.screenshot({ path: `${SHOTS}/student-random.png`, fullPage: true });
     }
     await next(student);
-    await student.getByRole('button', { name: 'Submit', exact: true }).click();
+    await student.getByRole('button', { name: 'Send my choices' }).click();
     await expect(student.getByText(`Thank you, ${name}!`)).toBeVisible();
     if (!pick) await expect(student.getByText(/^Random option: you will get one of the places/)).toBeVisible();
     await ctx.close();

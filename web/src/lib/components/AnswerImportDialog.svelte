@@ -88,6 +88,10 @@
   };
 
   async function apply() {
+    if (counts.ok === 0) {
+      act.error = t('aimport.nothing');
+      return;
+    }
     const items = rows.filter((r) => r.status === 'ok' || r.status === 'warn').map((r) => ({ name: r.name, ranking: r.ranking, comment: r.comment }));
     if (!items.length) return;
     const skippedHere = counts.skip; // read now: after the import, every name counts as existing
@@ -121,12 +125,15 @@
       <button class="btn-secondary" onclick={() => fileInput?.click()}>{t('aimport.file')}</button>
       <button class="btn-ghost btn-sm" onclick={() => downloadText('submissions-template.csv', '﻿' + TEMPLATE_ANSWERS_CSV + '\r\n', 'text/csv')}>{t('aimport.template')} (CSV)</button>
     </div>
-    <textarea class="input min-h-28 font-mono text-xs" bind:value={text} placeholder={t('aimport.paste')} aria-label={t('aimport.paste')}></textarea>
+    <div>
+      <label class="label" for="ai-text">{t('aimport.paste')}</label>
+      <textarea id="ai-text" class="input min-h-28 font-mono text-xs" bind:value={text} oninput={() => (act.error = null)}></textarea>
+    </div>
 
     {#if map && table.length}
       <fieldset class="space-y-3 rounded-md border border-neutral-200 p-3 dark:border-neutral-800">
         <legend class="px-1 text-sm font-semibold">{t('aimport.columns')}</legend>
-        <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={map.hasHeader} /> {t('aimport.hasHeader')}</label>
+        <label class="check"><input type="checkbox" bind:checked={map.hasHeader} /> {t('aimport.hasHeader')}</label>
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
             <label class="label" for="ai-name">{t('aimport.nameCol')}</label>
@@ -151,7 +158,7 @@
               {@const k = used.indexOf(i)}
               <button
                 type="button"
-                class="rounded border px-2 py-1 text-xs {on ? 'border-brand-600 bg-brand-600 text-white dark:border-brand-400 dark:bg-brand-500' : 'border-neutral-300 dark:border-neutral-700'}"
+                class="min-h-[44px] min-w-[44px] rounded border px-2 py-1 text-xs {on ? 'border-brand-600 bg-brand-600 text-white dark:border-brand-400 dark:bg-brand-500' : 'border-neutral-300 dark:border-neutral-700'}"
                 aria-pressed={on}
                 onclick={() => toggleChoice(i)}>{k >= 0 ? `${k + 1}. ` : ''}{colLabel(i)}</button
               >
@@ -168,7 +175,7 @@
             <div class="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <span class="truncate font-mono text-sm" title={u}>{u}</span>
               <select
-                class="input py-1"
+                class="input"
                 aria-label={u}
                 value={cellKey(u) in resolutions ? String(resolutions[cellKey(u)]) : ''}
                 onchange={(e) => {
@@ -193,13 +200,13 @@
         {#if anyExisting}
           <label class="flex items-center gap-2">
             {t('aimport.existing')}:
-            <select class="input w-auto py-1" bind:value={overwrite}>
+            <select class="input w-auto" bind:value={overwrite}>
               <option value={false}>{t('aimport.skipExisting')}</option>
               <option value={true}>{t('aimport.overwrite')}</option>
             </select>
           </label>
         {/if}
-        <label class="ml-auto flex items-center gap-2"><input type="checkbox" bind:checked={onlyProblems} /> {t('aimport.onlyProblems')}</label>
+        <label class="check ml-auto"><input type="checkbox" bind:checked={onlyProblems} /> {t('aimport.onlyProblems')}</label>
       </div>
 
       <div class="scroll-x max-h-96 overflow-auto rounded-md border border-neutral-200 dark:border-neutral-800">
@@ -234,6 +241,6 @@
   </div>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (open = false)}>{t('common.cancel')}</button>
-    <button class="btn-primary" disabled={act.busy || counts.ok === 0} onclick={apply}>{act.busy ? t('aimport.importing') : t('aimport.apply', { n: counts.ok })}</button>
+    <button class="btn-primary" disabled={act.busy} onclick={apply}>{act.busy ? t('aimport.importing') : t('aimport.apply', { n: counts.ok })}</button>
   {/snippet}
 </Modal>

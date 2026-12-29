@@ -19,6 +19,13 @@
   --color-brand-950: #0c1c27;
   /* The page behind the cards. */
   --color-surface: #e9eff3;
+  /* Outline of fields and buttons: at least 3:1 against the card in both themes. */
+  --color-field: #858585;
+  --color-field-dark: #7d7d7d;
+  /* Soft shadows only; the border separates, the shadow merely lifts. */
+  --shadow-sm: 0 1px 3px rgb(20 45 61 / 0.06);
+  --shadow-md: 0 2px 8px rgb(20 45 61 / 0.07);
+  --shadow-lg: 0 4px 20px rgb(20 45 61 / 0.07);
 }
 
 @layer base {
@@ -30,6 +37,10 @@
   }
   html.dark {
     color-scheme: dark;
+  }
+  /* Three weights: 400, 500 and 600. */
+  strong, b, th {
+    font-weight: 600;
   }
   h1, h2, h3 {
     overflow-wrap: anywhere;
@@ -49,16 +60,30 @@
  * card, `sheet` holds lists and tables. No cards inside cards.
  */
 @utility card {
-  @apply rounded-xl bg-white p-4 shadow-sm shadow-brand-900/10 sm:p-6 dark:border dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none;
+  @apply rounded-xl border border-brand-900/10 bg-white p-4 shadow-sm sm:p-6 dark:border-neutral-800 dark:bg-neutral-900 dark:shadow-none;
+}
+
+/* Everything one can tap measures at least 44 × 44 px. `hit`: looks smaller, but reacts in that area. */
+@utility hit {
+  position: relative;
+  &::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
+  }
 }
 
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-medium transition-colors select-none disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 py-2 text-sm font-medium select-none disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 /* Filled: the one thing to do next, at most once per screen. */
 @utility btn-primary {
-  @apply btn border border-brand-700 bg-brand-700 text-white hover:border-brand-800 hover:bg-brand-800 active:bg-brand-900 dark:border-brand-500 dark:bg-brand-500 dark:hover:border-brand-400 dark:hover:bg-brand-400;
+  @apply btn border border-brand-700 bg-brand-700 text-white hover:border-brand-800 hover:bg-brand-800 active:bg-brand-900 dark:border-brand-500 dark:bg-brand-500 dark:hover:border-brand-600 dark:hover:bg-brand-600;
 }
 
 /* Tonal: the main action of a card that is not the next step. */
@@ -67,7 +92,7 @@
 }
 
 @utility btn-secondary {
-  @apply btn border border-neutral-300 bg-white text-neutral-800 hover:border-neutral-400 hover:bg-neutral-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800;
+  @apply btn border border-field bg-white text-neutral-800 hover:border-neutral-600 hover:bg-neutral-50 dark:border-field-dark dark:bg-neutral-900 dark:text-neutral-200 dark:hover:bg-neutral-800;
 }
 
 @utility btn-danger {
@@ -79,7 +104,17 @@
 }
 
 @utility btn-sm {
-  @apply px-3 py-1 text-xs;
+  @apply hit min-h-8 px-3 py-1 text-xs;
+}
+
+/* Only an icon. Needs an `aria-label` and the same text as `data-tip`. */
+@utility btn-icon {
+  @apply inline-flex size-[44px] shrink-0 items-center justify-center rounded-full text-neutral-600 select-none hover:bg-neutral-100 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-neutral-300 dark:hover:bg-neutral-800 dark:hover:text-white;
+}
+
+/* A line with a checkbox or radio button. */
+@utility check {
+  @apply flex min-h-[44px] items-center gap-2 text-sm;
 }
 
 /* The one main action of a screen. */
@@ -89,7 +124,7 @@
 
 /* A quiet action that reads like a link (secondary actions in lists). */
 @utility link {
-  @apply cursor-pointer text-sm font-medium text-brand-700 underline decoration-brand-300 underline-offset-4 hover:decoration-brand-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline dark:text-brand-300 dark:decoration-brand-700 dark:hover:decoration-brand-300;
+  @apply hit inline-block cursor-pointer text-sm font-medium text-brand-700 underline decoration-brand-300 underline-offset-4 hover:decoration-brand-700 disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline dark:text-brand-300 dark:decoration-brand-700 dark:hover:decoration-brand-300;
 }
 
 /* Heading row of a page section, with an optional action or figure on the right. */
@@ -123,7 +158,7 @@
 }
 
 @utility input {
-  @apply block w-full min-w-0 rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm placeholder:text-neutral-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 dark:focus:border-brand-400 dark:focus:ring-brand-400 focus:outline-none aria-invalid:border-red-600 aria-invalid:ring-1 aria-invalid:ring-red-600 dark:border-neutral-700 dark:bg-neutral-950 disabled:cursor-default disabled:bg-neutral-100 disabled:text-neutral-700 dark:disabled:bg-neutral-900 dark:disabled:text-neutral-300;
+  @apply block min-h-[44px] w-full min-w-0 rounded-md border border-field bg-white px-3 py-2 text-sm placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:border-brand-600 focus:ring-1 focus:ring-brand-600 dark:focus:border-brand-400 dark:focus:ring-brand-400 focus:outline-none aria-invalid:border-red-600 aria-invalid:ring-1 aria-invalid:ring-red-600 dark:border-field-dark dark:bg-neutral-950 disabled:cursor-default disabled:border-neutral-300 dark:disabled:border-neutral-700 disabled:bg-neutral-100 disabled:text-neutral-700 dark:disabled:bg-neutral-900 dark:disabled:text-neutral-300;
 }
 
 @utility label {

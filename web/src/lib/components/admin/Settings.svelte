@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import type { AdminSurveyDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
@@ -10,6 +10,9 @@
   import { t } from '$lib/i18n/index.svelte';
   import { surveyFormFrom, surveyPayload } from '$lib/surveyForm';
   import { adminLink } from '$lib/links';
+  import { Check } from '$lib/check.svelte';
+  import { Problems, rulesProblem, titleProblem } from '$lib/problems.svelte';
+  import FieldError from '../FieldError.svelte';
   import CopyField from '../CopyField.svelte';
   import StepIntro from './StepIntro.svelte';
   import Modal from '../Modal.svelte';
@@ -43,17 +46,26 @@
   const rotatedLink = $derived(rotated ? adminLink(window.location.origin, survey.slug, rotated.adminToken) : '');
   const rotatedLinkWithPin = $derived(rotated ? adminLink(window.location.origin, survey.slug, rotated.adminToken, rotated.pin) : '');
 
+  let form: HTMLFormElement | undefined = $state();
+  let accessOpen = $state(false);
+  const problem = () => titleProblem(f) ?? rulesProblem(f);
+  const problems = new Problems(problem);
+  const slugCheck = new Check(() => (confirmSlug.trim() === survey.slug ? null : t('settings.slugMismatch', { slug: survey.slug })));
+
   async function save(e: SubmitEvent) {
     e.preventDefault();
     if (uploading) return;
     saved = false;
-    let payload: ReturnType<typeof surveyPayload>;
-    try {
-      payload = surveyPayload(f);
-    } catch {
-      act.error = t('create.badDate');
+    act.error = null;
+    const p = problem();
+    problems.current = p;
+    if (p) {
+      if (p.fields.some((x) => /Code$/.test(x))) accessOpen = true;
+      await tick();
+      form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
       return;
     }
+    const payload = surveyPayload(f);
     saved = await act.run(
       async () => {
         await api.patch(`/api/admin/${survey.slug}`, { rev: baseRev, ...payload });
@@ -75,6 +87,7 @@
     f = surveyFormFrom(survey);
     baseRev = survey.rev;
     act.error = null;
+    problems.clear();
   }
 
   function rotate() {
@@ -102,6 +115,7 @@
   }
 
   async function del() {
+    if (!slugCheck.passes('del-slug')) return;
     deleteOpen = false;
     if (await act.run(() => api.del(`/api/admin/${survey.slug}`, { confirmSlug: confirmSlug.trim() }))) await goto('/');
   }
@@ -109,17 +123,17 @@
 
 <div class="mx-auto max-w-3xl space-y-4">
   <StepIntro headline={t('admin.tab.settings')} text={survey.demo ? t('demo.settingsReadonly') : ''} />
-  <form class="space-y-4" onsubmit={save}>
+  <form bind:this={form} class="space-y-4" onsubmit={save} onfocusout={problems.blur} oninput={problems.clear} novalidate>
     <!-- The demo survey shows its settings, but they cannot be changed. -->
     <fieldset class="space-y-4 [&>*]:min-w-0" disabled={survey.demo}>
-      <section class="card space-y-5"><SurveyBasics bind:f mode="edit" bind:busy={uploading} upload={images.upload} /></section>
+      <section class="card space-y-5"><SurveyBasics bind:f mode="edit" invalid={problems.has} note={problems.note} bind:busy={uploading} upload={images.upload} /></section>
       <section class="card space-y-5">
         <h3 class="section-title">{t('create.rules')}</h3>
-        <SurveyRules bind:f mode="edit" />
-        <SurveyExtras bind:f />
+        <SurveyRules bind:f mode="edit" invalid={problems.has} note={problems.note} />
+        <SurveyExtras bind:f invalid={problems.has} note={problems.note} />
       </section>
-      <Fold card title={t('create.access')} value={t('settings.accessValue', { code: f.accessCode, mode: t(`resultsMode.${f.resultsMode}`) })}>
-        <div class="space-y-5"><SurveyAccess bind:f mode="edit" /></div>
+      <Fold card title={t('create.access')} value={t('settings.accessValue', { code: f.accessCode, mode: t(`resultsMode.${f.resultsMode}`) })} bind:open={accessOpen}>
+        <div class="space-y-5"><SurveyAccess bind:f mode="edit" invalid={problems.has} note={problems.note} /></div>
       </Fold>
     </fieldset>
     {#if !survey.demo}
@@ -127,7 +141,7 @@
       {#if act.error}<p class="alert-error mr-auto" role="alert">{act.error}</p>{/if}
       {#if saved}<p class="mr-auto text-sm text-emerald-700 dark:text-emerald-400" role="status">{t('settings.saved')}</p>{/if}
       <button type="button" class="btn-ghost" onclick={reset}>{t('settings.reset')}</button>
-      <button class="btn-primary" disabled={act.busy || uploading || !f.title.trim()}>{act.busy ? t('common.saving') : t('common.save')}</button>
+      <button class="btn-primary" disabled={act.busy || uploading}>{act.busy ? t('common.saving') : t('common.save')}</button>
     </div>
     {/if}
   </form>
@@ -158,16 +172,18 @@
 
   <Fold card title={t('settings.delete')} value={t('settings.deleteHint')}>
     <div class="space-y-3">
-    <button class="btn-danger" disabled={survey.demo} onclick={() => { confirmSlug = ''; deleteOpen = true; }}>{t('settings.delete')}</button>
+    <button class="btn-danger" disabled={survey.demo} onclick={() => { confirmSlug = ''; slugCheck.clear(); deleteOpen = true; }}>{t('settings.delete')}</button>
     </div>
   </Fold>
 </div>
 
-<Modal bind:open={deleteOpen} title={t('settings.delete')}>
-  <p class="text-sm">{t('settings.deleteConfirm', { slug: survey.slug })}</p>
-  <input class="input mt-3 font-mono" bind:value={confirmSlug} aria-label={t('settings.delete')} autocomplete="off" />
+<Modal bind:open={deleteOpen} title={t('settings.confirmDeleteTitle', { title: survey.title })}>
+  <p class="mb-3 text-sm">{t('common.cannotUndo')}</p>
+  <label class="label" for="del-slug">{t('settings.deleteConfirm', { slug: survey.slug })}</label>
+  <input id="del-slug" class="input font-mono" bind:value={confirmSlug} onblur={slugCheck.blur} oninput={slugCheck.clear} aria-invalid={!!slugCheck.error} aria-describedby="del-slug-error" autocomplete="off" />
+  <FieldError text={slugCheck.error} id="del-slug" />
   {#snippet footer()}
-    <button class="btn-secondary" onclick={() => (deleteOpen = false)}>{t('common.cancel')}</button>
-    <button class="btn-danger" disabled={confirmSlug.trim() !== survey.slug} onclick={del}>{t('common.delete')}</button>
+    <button class="btn-secondary" data-autofocus onclick={() => (deleteOpen = false)}>{t('common.cancel')}</button>
+    <button class="btn-danger" onclick={del}>{t('settings.delete')}</button>
   {/snippet}
 </Modal>

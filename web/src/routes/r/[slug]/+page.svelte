@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Skeleton from '$components/Skeleton.svelte';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import { normalizeName, type FileKind, type ResultsInfoDto } from '@matwa/shared';
@@ -81,7 +82,7 @@
     <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.notFoundHint')}</p>
   </div>
 {:else if !meta}
-  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
+  <Skeleton wide />
 {:else if !meta.unlocked && meta.linkStatus === 'invalid'}
   <div class="mx-auto max-w-lg">
     <h1 class="text-xl font-semibold">{t('student.linkInvalid')}</h1>
@@ -100,7 +101,7 @@
 {:else if !results && unlockError}
   <p class="alert-error mx-auto max-w-lg" role="alert">{unlockError}</p>
 {:else if !results}
-  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
+  <Skeleton wide />
 {:else}
   <div class="mx-auto max-w-6xl space-y-4">
     <header>
@@ -150,7 +151,7 @@
             <p class="text-sm text-neutral-600 dark:text-neutral-400">{t('results.noStudents')}</p>
           {/if}
           {#if p.descriptionMd}
-            <details class="text-sm"><summary class="cursor-pointer text-neutral-600 dark:text-neutral-400">{t('common.details')}</summary><Markdown source={p.descriptionMd} class="mt-2" /></details>
+            <details class="text-sm"><summary class="hit w-fit cursor-pointer text-neutral-600 dark:text-neutral-400">{t('common.details')}</summary><Markdown source={p.descriptionMd} class="mt-2" /></details>
           {/if}
           <FileList files={withoutEmbedded(p.files, p.descriptionMd)} />
         </article>

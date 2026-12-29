@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { guessKindByName, type AdminSurveyDto, type FileDto, type FileVisibility, type PublicConfigDto } from '@matwa/shared';
   import { Action } from '$lib/action.svelte';
   import { ask } from '$lib/ask.svelte';
   import { api, ApiError, uploadFile } from '$lib/api';
   import { formatBytes } from '$lib/format';
   import { t, tError } from '$lib/i18n/index.svelte';
+  import Icon from '../Icon.svelte';
   import FileViewer from '../FileViewer.svelte';
   import InfoTip from '../InfoTip.svelte';
   import StepIntro from './StepIntro.svelte';
@@ -76,8 +78,8 @@
     act.run(async () => { await api.patch(`/api/admin/${survey.slug}/files/${f.uuid}`, body); await reload(); });
   function remove(f: FileDto) {
     void ask({
-      title: t('common.delete'),
-      text: t('files.confirmDelete', { name: f.filename }),
+      title: t('files.confirmDelete', { name: f.filename }),
+      text: t('common.cannotUndo'),
       action: t('common.delete'),
       danger: true,
       run: async () => {
@@ -86,17 +88,28 @@
       },
     });
   }
-  function rename(f: FileDto) {
-    void ask({
-      title: t('files.renameShort'),
-      action: t('files.renameShort'),
-      input: { label: t('files.rename'), value: f.filename },
-      run: async (filename) => {
-        if (filename === f.filename) return;
-        await api.patch(`/api/admin/${survey.slug}/files/${f.uuid}`, { filename });
-        await reload().catch(() => {});
-      },
-    });
+  // Renaming happens in the row: Enter or leaving the field saves, Escape or an empty name does not.
+  let renaming = $state<string | null>(null);
+  let newName = $state('');
+  let renameInput: HTMLInputElement | undefined = $state();
+  async function rename(f: FileDto) {
+    newName = f.filename;
+    renaming = f.uuid;
+    await tick();
+    renameInput?.focus();
+    renameInput?.setSelectionRange(0, newName.lastIndexOf('.') > 0 ? newName.lastIndexOf('.') : newName.length);
+  }
+  async function stopRenaming(f: FileDto) {
+    renaming = null;
+    await tick();
+    document.getElementById(`rename-${f.uuid}`)?.focus();
+  }
+  function saveName(f: FileDto, byKey = false) {
+    if (renaming !== f.uuid) return;
+    const filename = newName.trim();
+    if (byKey) void stopRenaming(f);
+    else renaming = null;
+    if (filename && filename !== f.filename) void patch(f, { filename });
   }
 </script>
 
@@ -133,7 +146,7 @@
       ondrop={onDrop}
     >
       <span>{t('files.drop')}</span>
-      <button type="button" class="btn-secondary btn-sm" onclick={() => input?.click()}>{t('files.choose')}</button>
+      <button type="button" class="btn-secondary" onclick={() => input?.click()}>{t('files.choose')}</button>
       <input bind:this={input} type="file" multiple class="hidden" onchange={onPick} aria-label={t('files.upload')} />
     </div>
     <p class="hint">{t('files.usage', { used: formatBytes(used), max: formatBytes(config.limits.surveyMaxBytes), n: survey.counts.files, maxN: config.limits.maxFilesPerSurvey })}</p>
@@ -172,24 +185,43 @@
             {#each g.files as f (f.uuid)}
               <tr class="border-b border-neutral-100 max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:gap-x-2 max-sm:gap-y-1.5 max-sm:px-3 max-sm:py-2.5 dark:border-neutral-800">
                 <td class="max-w-xs px-3 py-1.5 max-sm:max-w-none max-sm:min-w-0 max-sm:p-0">
+                  <!-- The field lies exactly over the name, so that nothing around it moves. -->
+                  <div class="relative min-w-48">
                   <button
-                    class="flex max-w-full items-center gap-1 text-left text-brand-800 hover:underline dark:text-brand-200"
+                    class="flex min-h-[44px] max-w-full items-center gap-1 text-left {renaming === f.uuid ? 'invisible' : ''} text-brand-800 hover:underline dark:text-brand-200"
                     aria-expanded={openPreview === f.uuid}
                     aria-label={t('files.togglePreview', { name: f.filename })}
                     onclick={() => (openPreview = openPreview === f.uuid ? null : f.uuid)}
                   >
-                    <span aria-hidden="true" class="text-[10px]">{openPreview === f.uuid ? '▾' : '▸'}</span><span class="truncate">{f.filename}</span>
+                    <Icon name="down" class="h-4 w-4 {openPreview === f.uuid ? '' : '-rotate-90'}" /><span class="truncate">{f.filename}</span>
                   </button>
+                  {#if renaming === f.uuid}
+                    <input
+                      class="input absolute inset-0 h-full"
+                      bind:this={renameInput}
+                      bind:value={newName}
+                      maxlength="200"
+                      aria-label={t('files.rename')}
+                      onblur={() => saveName(f)}
+                      onkeydown={(e) => {
+                        if (e.key !== 'Enter' && e.key !== 'Escape') return;
+                        e.preventDefault(); // the focus goes to "Rename": the same key must not press it
+                        if (e.key === 'Enter') saveName(f, true);
+                        else void stopRenaming(f);
+                      }}
+                    />
+                  {/if}
+                  </div>
                 </td>
                 <td class="px-3 py-1.5 text-right whitespace-nowrap text-neutral-600 dark:text-neutral-400 tabular-nums max-sm:p-0">{formatBytes(f.size)}</td>
                 <td class="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
-                  <select class="input w-auto max-w-56 py-1 max-sm:w-full max-sm:max-w-none" disabled={survey.demo} value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
+                  <select class="input w-auto max-w-56 max-sm:w-full max-sm:max-w-none" disabled={survey.demo} value={f.projectId ?? ''} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; patch(f, { projectId: v ? Number(v) : null }); }} aria-label={t('files.attachTo')}>
                     <option value="">{t('files.wholeSurvey')}</option>
                     {#each survey.projects as p (p.id)}<option value={p.id}>{p.title}</option>{/each}
                   </select>
                 </td>
                 <td class="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0">
-                  <select class="input w-auto py-1 max-sm:w-full" disabled={survey.demo} value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
+                  <select class="input w-auto max-sm:w-full" disabled={survey.demo} value={f.visibility} onchange={(e) => patch(f, { visibility: (e.target as HTMLSelectElement).value })} aria-label={t('files.visibility')}>
                     <option value="both">{t('files.vis.both')}</option>
                     <option value="survey_page">{t('files.vis.survey_page')}</option>
                     <option value="results">{t('files.vis.results')}</option>
@@ -197,7 +229,7 @@
                 </td>
                 <td class="px-3 py-1.5 max-sm:col-span-2 max-sm:p-0 {survey.demo ? 'max-sm:hidden' : ''}">
                   <div class="flex justify-end gap-1 max-sm:justify-start" class:hidden={survey.demo}>
-                    <button class="btn-ghost btn-sm" onclick={() => rename(f)}>{t('files.renameShort')}</button>
+                    <button class="btn-ghost btn-sm" id="rename-{f.uuid}" onclick={() => rename(f)}>{t('files.renameShort')}</button>
                     <button class="btn-ghost btn-sm text-red-600 dark:text-red-400" onclick={() => remove(f)}>{t('common.delete')}</button>
                   </div>
                 </td>

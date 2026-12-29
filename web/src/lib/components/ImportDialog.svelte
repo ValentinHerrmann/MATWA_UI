@@ -110,6 +110,11 @@
     for (const o of plan.options) o.include = include;
   }
 
+  function apply() {
+    if (!plan || !check) error ??= { key: 'import.nothing' };
+    else if (!check.errors.length) onapply(plan, { append: !replaceable || append }); // the errors are in view
+  }
+
   const kindBadge = (name: string) => guessKindByName(name);
 </script>
 
@@ -121,7 +126,10 @@
       <button type="button" class="btn-ghost btn-sm" onclick={() => downloadText('survey.json', TEMPLATE_JSON, 'application/json')}>survey.json</button>
       <button type="button" class="btn-ghost btn-sm" onclick={() => downloadText('options.csv', '\uFEFF' + TEMPLATE_CSV, 'text/csv')}>options.csv</button>
     </p>
-    <input bind:this={input} type="file" accept=".zip,.json,.csv,application/zip" class="input" onchange={onPick} aria-label={t('import.choose')} disabled={busy} />
+    <div>
+      <label class="label" for="import-file">{t('import.choose')}</label>
+      <input id="import-file" bind:this={input} type="file" accept=".zip,.json,.csv,application/zip" class="input" onchange={onPick} disabled={busy} />
+    </div>
     {#if reading}<p class="text-sm">{t('import.reading')}</p>{/if}
     {#if error}<p class="alert-error" role="alert">{msg(error)}</p>{/if}
 
@@ -139,8 +147,8 @@
       {#if replaceable && hasExisting}
         <fieldset class="text-sm">
           <legend class="label">{t('import.appendMode')}</legend>
-          <label class="mr-4 inline-flex items-center gap-2"><input type="radio" bind:group={append} value={true} /> {t('import.append')}</label>
-          <label class="inline-flex items-center gap-2"><input type="radio" bind:group={append} value={false} /> {t('import.replace')}</label>
+          <label class="check mr-4 !inline-flex"><input type="radio" bind:group={append} value={true} /> {t('import.append')}</label>
+          <label class="check !inline-flex"><input type="radio" bind:group={append} value={false} /> {t('import.replace')}</label>
         </fieldset>
       {/if}
       {#each check.errors as m, i (i)}<p class="alert-error" role="alert">{msg(m)}</p>{/each}
@@ -172,7 +180,7 @@
         {#each plan.options as o, i (i)}
           <li class="rounded border border-neutral-200 p-3 dark:border-neutral-800 {o.include ? '' : 'opacity-60'}">
             <div class="flex flex-wrap items-center gap-2">
-              <input type="checkbox" class="h-4 w-4" bind:checked={o.include} aria-label={t('import.include')} />
+              <label class="flex size-[44px] items-center justify-center"><input type="checkbox" class="h-4 w-4" bind:checked={o.include} aria-label={t('import.include')} /></label>
               <input class="input min-w-48 flex-1" bind:value={o.title} maxlength="200" aria-label={t('field.projectTitle')} />
               <label class="flex items-center gap-2 text-sm">
                 {t('field.capacity')}
@@ -181,10 +189,10 @@
             </div>
             {#if o.descriptionMd}<p class="mt-1 line-clamp-2 text-xs text-neutral-600 dark:text-neutral-400">{excerpt(o.descriptionMd)}</p>{/if}
             {#if o.files.length}
-              <ul class="mt-2 space-y-1 pl-6 text-sm">
+              <ul class="pl-6 text-sm">
                 {#each o.files as f, j (j)}
                   <li class="flex items-center gap-2">
-                    <input type="checkbox" class="h-4 w-4" bind:checked={f.include} disabled={!o.include} aria-label={t('import.include')} />
+                    <label class="flex size-[44px] shrink-0 items-center justify-center"><input type="checkbox" class="h-4 w-4" bind:checked={f.include} disabled={!o.include} aria-label={t('import.include')} /></label>
                     <span class="min-w-0 flex-1 truncate" title={f.path}>{f.path}</span>
                     {#if kindBadge(f.name) === 'other'}<span class="badge bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">{t('files.unusual')}</span>{/if}
                     <span class="text-xs text-neutral-600 dark:text-neutral-400">{formatBytes(f.data.byteLength)}</span>
@@ -201,10 +209,10 @@
       {#if plan.surveyFiles.length}
         <div>
           <h3 class="text-sm font-semibold">{t('import.surveyFiles')}</h3>
-          <ul class="mt-1 space-y-1 text-sm">
+          <ul class="mt-1 text-sm">
             {#each plan.surveyFiles as f, j (j)}
               <li class="flex items-center gap-2">
-                <input type="checkbox" class="h-4 w-4" bind:checked={f.include} aria-label={t('import.include')} />
+                <label class="flex size-[44px] shrink-0 items-center justify-center"><input type="checkbox" class="h-4 w-4" bind:checked={f.include} aria-label={t('import.include')} /></label>
                 <span class="min-w-0 flex-1 truncate" title={f.path}>{f.path}</span>
                 <span class="text-xs text-neutral-600 dark:text-neutral-400">{formatBytes(f.data.byteLength)}</span>
               </li>
@@ -217,7 +225,7 @@
   {#snippet footer()}
     {#if check}<span class="mr-auto self-center text-sm max-sm:basis-full text-neutral-600 dark:text-neutral-400">{t('import.summary', { options: check.options, files: check.files, size: formatBytes(check.bytes) })}</span>{/if}
     <button type="button" class="btn-secondary" disabled={busy} onclick={() => (open = false)}>{t('common.cancel')}</button>
-    <button type="button" class="btn-primary" disabled={busy || !plan || !check || check.errors.length > 0} onclick={() => plan && onapply(plan, { append: !replaceable || append })}>
+    <button type="button" class="btn-primary" disabled={busy || reading} onclick={apply}>
       {t('import.applyCount', { n: check?.options ?? 0 })}
     </button>
   {/snippet}

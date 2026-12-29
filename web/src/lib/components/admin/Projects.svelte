@@ -1,7 +1,11 @@
 <script lang="ts">
-  import { MAX_CAPACITY, type AdminSurveyDto, type FileDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
+  import { type AdminSurveyDto, type FileDto, type ProjectDto, type PublicConfigDto } from '@matwa/shared';
   import { untrack } from 'svelte';
   import { Action } from '$lib/action.svelte';
+  import { Check } from '$lib/check.svelte';
+  import { validPlaces } from '$lib/problems.svelte';
+  import FieldError from '../FieldError.svelte';
+  import Icon from '../Icon.svelte';
   import { ask } from '$lib/ask.svelte';
   import { api, ApiError, uploadFile } from '$lib/api';
   import { ImageSession } from '$lib/imageSession';
@@ -63,21 +67,29 @@
     originalMd = '';
     editing = { id: null, title: '', descriptionMd: '', capacity: 1 };
     preview = false;
+    named.clear();
+    places.clear();
     editOpen = true;
   }
   function openEdit(p: ProjectDto) {
     originalMd = p.descriptionMd;
     editing = { id: p.id, title: p.title, descriptionMd: p.descriptionMd, capacity: p.capacity };
     preview = ro;
+    named.clear();
+    places.clear();
     editOpen = true;
   }
 
   const act = new Action();
+  const named = new Check(() => (editing.title.trim() ? null : t('options.titleMissing')));
+  const places = new Check(() => (validPlaces(editing.capacity) ? null : t('create.badPlaces')));
   const run = (fn: () => Promise<unknown>) => act.run(async () => { await fn(); await reload(); });
 
   /** Saves the option; `keepOpen` turns a new option into an edited one, so attachments can be added right away. */
   async function save(keepOpen = false) {
     if (uploading) return;
+    const placesFine = places.passes('pc');
+    if (!named.passes('pt') || !placesFine) return;
     const body = { title: editing.title, descriptionMd: editing.descriptionMd, capacity: Number(editing.capacity) };
     let createdId: number | null = null;
     let failed: { name: string; code: string }[] = [];
@@ -113,9 +125,10 @@
   // Quick add: a title and places straight in the list.
   let quickTitle = $state('');
   let quickCapacity = $state(1);
+  const quickNamed = new Check(() => (quickTitle.trim() ? null : t('options.titleMissing')));
   async function quickAdd(e: SubmitEvent) {
     e.preventDefault();
-    if (!quickTitle.trim()) return;
+    if (!quickNamed.passes('quick-title')) return;
     const body = { title: quickTitle.trim(), descriptionMd: '', capacity: Number(quickCapacity) || 1 };
     if (await run(() => api.post(`/api/admin/${survey.slug}/projects`, body))) {
       quickTitle = '';
@@ -153,8 +166,8 @@
   }
   function removeAttachment(f: FileDto) {
     void ask({
-      title: t('common.delete'),
-      text: t('files.confirmDelete', { name: f.filename }),
+      title: t('files.confirmDelete', { name: f.filename }),
+      text: t('common.cannotUndo'),
       action: t('common.delete'),
       danger: true,
       run: async () => {
@@ -174,8 +187,8 @@
 
   function remove(p: ProjectDto) {
     void ask({
-      title: t('common.delete'),
-      text: t('projects.confirmDelete', { title: p.title }),
+      title: t('projects.confirmDelete', { title: p.title }),
+      text: t('common.cannotUndo'),
       action: t('common.delete'),
       danger: true,
       run: async () => {
@@ -212,8 +225,13 @@
   const totalCapacity = $derived(survey.projects.filter((p) => !p.withdrawn).reduce((a, p) => a + p.capacity, 0));
   function setCapacity(p: ProjectDto, input: HTMLInputElement) {
     const n = Number(input.value);
-    if (!Number.isInteger(n) || n < 1 || n > MAX_CAPACITY) input.value = String(p.capacity); // rejected: show the stored value again
-    if (!Number.isInteger(n) || n < 1 || n > MAX_CAPACITY || n === p.capacity) return;
+    act.error = null;
+    if (!validPlaces(n)) {
+      input.value = String(p.capacity); // rejected: show the stored value again
+      act.error = t('create.badPlaces');
+      return;
+    }
+    if (n === p.capacity) return;
     run(() => api.patch(`/api/admin/${survey.slug}/projects/${p.id}`, { capacity: n }));
   }
   const exportItems = $derived([
@@ -261,20 +279,20 @@
         </thead>
         <tbody class="rows max-sm:block">
           {#each survey.projects as p, idx (p.id)}
-            <tr class="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start max-sm:py-1 {p.withdrawn ? 'text-neutral-600 dark:text-neutral-400' : ''}">
-              <td class="px-3 py-2 align-top max-sm:row-span-2 max-sm:pr-1">
-                <div class="flex items-center gap-0.5 text-sm">
+            <tr class="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-start max-sm:py-2 {p.withdrawn ? 'text-neutral-600 dark:text-neutral-400' : ''}">
+              <td class="px-3 py-1 max-sm:row-span-2 max-sm:pr-1 max-sm:pl-0">
+                <div class="flex min-h-[44px] items-center gap-0.5 text-sm">
                   <span class="w-5 text-neutral-600 dark:text-neutral-400 tabular-nums">{idx + 1}</span>
                   {#if !ro}
-                  <span class="flex flex-col max-sm:gap-1">
-                    <button class="px-1 text-[10px] leading-3 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 max-sm:dark:border-neutral-700 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 disabled:opacity-30 dark:hover:text-white" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })}>▲</button>
-                    <button class="px-1 text-[10px] leading-3 text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 disabled:opacity-30 max-sm:h-8 max-sm:w-9 max-sm:rounded max-sm:border max-sm:border-neutral-200 dark:hover:text-white max-sm:dark:border-neutral-700" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })}>▼</button>
+                  <span class="flex max-sm:flex-col">
+                    <button class="btn-icon" disabled={act.busy || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: p.title })} data-tip={t('rank.moveUp', { title: p.title })}><Icon name="up" class="h-4 w-4" /></button>
+                    <button class="btn-icon" disabled={act.busy || idx === survey.projects.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: p.title })} data-tip={t('rank.moveDown', { title: p.title })}><Icon name="down" class="h-4 w-4" /></button>
                   </span>
                   {/if}
                 </div>
               </td>
               <td class="max-w-md px-3 py-2 max-sm:min-w-0 max-sm:px-1">
-                <button class="text-left font-medium break-anywhere hyphens-auto text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
+                <button class="min-h-[44px] text-left font-medium break-anywhere hyphens-auto text-neutral-900 hover:underline dark:text-white" onclick={() => openEdit(p)}>{p.title}</button>
                 {#if p.withdrawn}<span class="ml-2 badge bg-neutral-200 text-neutral-700 dark:text-neutral-300 dark:bg-neutral-800">{t('projects.withdrawn')}</span>{/if}
               </td>
               <td class="px-3 py-2 max-sm:pl-1">
@@ -283,7 +301,7 @@
                   type="number"
                   min="1"
                   max="1000"
-                  class="input w-20 py-1 max-sm:w-16"
+                  class="input w-20 max-sm:w-16"
                   value={p.capacity}
                   disabled={act.busy || ro}
                   aria-label={t('projects.capacityOf', { title: p.title })}
@@ -302,14 +320,18 @@
           {/each}
           {#if !ro}
           <tr class="max-sm:flex max-sm:items-start">
-            <td class="px-3 py-2 text-neutral-600 dark:text-neutral-400 max-sm:pt-4">{survey.projects.length + 1}</td>
+            <td class="px-3 py-2 text-neutral-600 dark:text-neutral-400 align-top max-sm:pt-9 sm:pt-11">{survey.projects.length + 1}</td>
             <td class="px-3 py-2 max-sm:min-w-0 max-sm:flex-1 max-sm:pl-0" colspan="4">
-              <form class="flex flex-wrap items-center gap-2" onsubmit={quickAdd}>
-                <input bind:this={quickInput} class="input min-w-0 flex-1 basis-full sm:min-w-48 sm:basis-auto" bind:value={quickTitle} maxlength="200" placeholder={t('options.newPlaceholder')} aria-label={t('field.projectTitle')} />
-                <label class="flex items-center gap-2 text-sm">{t('field.capacity')}<input type="number" class="input w-20" min="1" max="1000" bind:value={quickCapacity} /></label>
-                <button class={active ? 'btn-tonal' : 'btn-primary'} disabled={act.busy || !quickTitle.trim()}>+ {t('create.addProject')}</button>
-                <button type="button" class="link" onclick={openNew}>{t('options.withDetails')}</button>
+              <form class="flex flex-wrap items-end gap-2" onsubmit={quickAdd}>
+                <div class="min-w-0 flex-1 basis-full sm:min-w-48 sm:basis-auto">
+                <label class="label" for="quick-title">{t('options.newLabel')}</label>
+                <input bind:this={quickInput} id="quick-title" class="input" bind:value={quickTitle} maxlength="200" placeholder={t('options.newPlaceholder')} oninput={quickNamed.clear} aria-invalid={!!quickNamed.error} aria-describedby="quick-title-error" />
+                </div>
+                <label class="text-sm"><span class="label">{t('field.capacity')}</span><input type="number" class="input w-20" min="1" max="1000" bind:value={quickCapacity} /></label>
+                <button class={active ? 'btn-tonal' : 'btn-primary'} disabled={act.busy}>+ {t('create.addProject')}</button>
+                <button type="button" class="link py-3" onclick={openNew}>{t('options.withDetails')}</button>
               </form>
+              <FieldError text={quickNamed.error} id="quick-title" />
             </td>
           </tr>
           {/if}
@@ -323,11 +345,13 @@
   <fieldset class="space-y-3" disabled={ro}>
     <div>
       <label class="label" for="pt">{t('field.projectTitle')}</label>
-      <input id="pt" class="input" bind:value={editing.title} maxlength="200" />
+      <input id="pt" class="input" bind:value={editing.title} maxlength="200" onblur={named.blur} oninput={named.clear} aria-invalid={!!named.error} aria-describedby="pt-error" />
+      <FieldError text={named.error} id="pt" />
     </div>
     <div>
       <label class="label" for="pc">{t('field.capacity')}</label>
-      <input id="pc" type="number" class="input w-28" min="1" max="1000" bind:value={editing.capacity} />
+      <input id="pc" type="number" class="input w-28" min="1" max="1000" bind:value={editing.capacity} onblur={places.blur} oninput={places.clear} aria-invalid={!!places.error} aria-describedby="pc-error" />
+      <FieldError text={places.error} id="pc" />
     </div>
     <div>
       <div class="flex items-center justify-between">
@@ -351,7 +375,7 @@
             {#each editFiles as f (f.uuid)}
               <li class="flex items-center justify-between gap-3 py-1.5">
                 <span class="truncate">{f.filename} <span class="text-neutral-600 dark:text-neutral-400">· {formatBytes(f.size)}</span></span>
-                {#if !ro}<button class="link !text-red-700 dark:!text-red-400" disabled={attach.busy} onclick={() => removeAttachment(f)}>{t('common.remove')}</button>{/if}
+                {#if !ro}<button class="link py-3 !text-red-700 dark:!text-red-400" disabled={attach.busy} onclick={() => removeAttachment(f)}>{t('common.remove')}</button>{/if}
               </li>
             {/each}
           </ul>
@@ -378,9 +402,9 @@
     {/if}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{editing.id === null ? t('common.cancel') : t('common.close')}</button>
     {#if editing.id === null}
-      <button class="btn-secondary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save(true)}>{t('options.saveAndAttach')}</button>
+      <button class="btn-secondary" disabled={act.busy || uploading} onclick={() => save(true)}>{t('options.saveAndAttach')}</button>
     {/if}
-    {#if !ro}<button class="btn-primary" disabled={act.busy || uploading || !editing.title.trim()} onclick={() => save()}>{t('common.save')}</button>{/if}
+    {#if !ro}<button class="btn-primary" disabled={act.busy || uploading} onclick={() => save()}>{t('common.save')}</button>{/if}
   {/snippet}
 </Modal>
 

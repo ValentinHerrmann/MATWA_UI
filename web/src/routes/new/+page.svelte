@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, type Snippet } from 'svelte';
   import { goto } from '$app/navigation';
-  import { MAX_CAPACITY, type AdminSurveyDto, type CreatedSurveyDto, type PublicConfigDto } from '@matwa/shared';
+  import type { AdminSurveyDto, CreatedSurveyDto, PublicConfigDto } from '@matwa/shared';
+  import { Check } from '$lib/check.svelte';
   import { api, ApiError, uploadImage } from '$lib/api';
   import { includedOptions, uploadPlanFiles, type ImportFile, type ImportPlan } from '$lib/importer';
   import ImportDialog from '$components/ImportDialog.svelte';
@@ -9,8 +10,10 @@
   import { adminLink as buildAdminLink } from '$lib/links';
   import { i18n, t, tCount, tError } from '$lib/i18n/index.svelte';
   import { applyManifestSurvey, newSurveyForm, surveyPayload } from '$lib/surveyForm';
+  import { changed, Problems, rulesProblem, titleProblem, validPlaces, type Problem } from '$lib/problems.svelte';
   import { ignoreDoubleClick, Wizard } from '$lib/wizard.svelte';
   import CopyField from '$components/CopyField.svelte';
+  import FieldError from '$components/FieldError.svelte';
   import Icon from '$components/Icon.svelte';
   import InfoTip from '$components/InfoTip.svelte';
   import Fold from '$components/Fold.svelte';
@@ -84,6 +87,7 @@
   let turnstileId: string | undefined;
   let created = $state<CreatedSurveyDto | null>(null);
   let saved = $state(false);
+  const savedCheck = new Check(() => (saved ? null : t('create.saveFirst')));
 
   onMount(async () => {
     config = await api.get<PublicConfigDto>('/api/config');
@@ -103,28 +107,18 @@
   let moreOpen = $state(false);
 
   /** What is wrong in a step, and which fields; null if one can go on. */
-  function problem(s: number): { text: string; fields: string[] } | null {
-    if (s === NAME && !f.title.trim()) return { text: t('create.titleMissing'), fields: ['title'] };
+  function problem(s: number): Problem | null {
+    if (s === NAME) return titleProblem(f);
     if (s === OPTIONS) {
-      const bad = named.filter((p) => !Number.isInteger(p.capacity) || p.capacity < 1 || p.capacity > MAX_CAPACITY);
+      const bad = named.filter((p) => !validPlaces(p.capacity));
       if (bad.length) return { text: t('create.badPlaces'), fields: bad.map((p) => `projects.${p.key}.capacity`) };
     }
-    if (s === RULES) {
-      const [min, max] = [Number(f.minRank), Number(f.maxRank)];
-      if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || min > max) return { text: t('create.badRanks'), fields: ['minRank', 'maxRank'] };
-      const short = [...(f.accessCode.trim().length < 6 ? ['accessCode'] : []), ...(f.resultsMode === 'code' && f.resultsCode.trim().length < 6 ? ['resultsCode'] : [])];
-      if (short.length) return { text: t('create.badCode'), fields: short };
-      try {
-        surveyPayload(f);
-      } catch {
-        return { text: t('create.badDate'), fields: ['closesAt', 'expiresAt'] };
-      }
-    }
+    if (s === RULES) return rulesProblem(f);
     return null;
   }
-  async function showProblem(p: { text: string; fields: string[] }) {
-    error = p.text;
-    fieldErrors = p.fields;
+  const problems = new Problems(() => problem(step));
+  async function showProblem(p: Problem) {
+    problems.current = p;
     if (p.fields.some((x) => !x.startsWith('projects') && !['title', 'minRank', 'maxRank', 'closesAt'].includes(x))) moreOpen = true;
     await tick();
     document.querySelector<HTMLElement>('section:not([hidden]) [aria-invalid="true"]')?.focus();
@@ -132,6 +126,7 @@
   const clearError = () => {
     error = null;
     fieldErrors = [];
+    problems.clear();
   };
   /** Leads to the first step before `to` that is not fine; true if there is none. */
   function fine(from: number, to: number): boolean {
@@ -320,6 +315,10 @@
     if (imagesBusy) return;
     // The browser's own Back and Forward change steps without checking them.
     if (!fine(NAME, CHECK)) return;
+    if (config?.turnstileSiteKey && !turnstileToken) {
+      error = t('create.turnstileMissing');
+      return;
+    }
     const payload = surveyPayload(f);
     busy = true;
     const submitted = projects.filter((p) => p.title.trim());
@@ -379,8 +378,9 @@
       ].join('\n'),
     );
     saved = true;
+    savedCheck.clear();
   }
-  const has = (f: string) => fieldErrors.some((p) => p === f || p.startsWith(f + '.'));
+  const has = (f: string) => problems.has(f) || fieldErrors.some((p) => p === f || p.startsWith(f + '.'));
 </script>
 
 <svelte:head><title>{t('create.title')} · {t('app.name')}</title></svelte:head>
@@ -415,11 +415,14 @@
         </div>
       </Fold>
       <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 border-t border-neutral-200 pt-5 dark:border-neutral-800">
-        <label class="flex items-center gap-2">
-          <input type="checkbox" bind:checked={saved} class="h-4 w-4" />
-          {t('create.confirmSaved')}
-        </label>
-        <button class="{saved ? 'btn-primary' : 'btn-secondary'} btn-lg max-sm:w-full" disabled={!saved || finishing} onclick={() => goto(`/a/${created!.slug}`)}>{t('create.toDashboard')}</button>
+        <div>
+          <label class="check">
+            <input id="saved" type="checkbox" bind:checked={saved} onchange={savedCheck.clear} class="h-4 w-4" aria-invalid={!!savedCheck.error} aria-describedby="saved-error" />
+            {t('create.confirmSaved')}
+          </label>
+          <FieldError text={savedCheck.error} id="saved" />
+        </div>
+        <button class="{saved ? 'btn-primary' : 'btn-secondary'} btn-lg max-sm:w-full" disabled={finishing} onclick={() => savedCheck.passes('saved') && goto(`/a/${created!.slug}`)}>{t('create.toDashboard')}</button>
       </div>
     </section>
     <Fold card title={t('create.classLinks')} value={t('create.forStudentsHint')}>
@@ -432,12 +435,12 @@
     </Fold>
   </div>
 {:else}
-  <form class="mx-auto max-w-2xl space-y-5" onsubmit={submit} novalidate>
+  <form class="mx-auto max-w-2xl space-y-5" onsubmit={submit} onfocusout={problems.blur} oninput={clearError} novalidate>
     <Stepper {steps} current={step} label={t('create.steps')} onselect={(i) => goTo(i)} />
 
     <div class="card">
       <StepPanel active={step === NAME} title={t('create.qName')}>
-        <SurveyBasics bind:f mode="create" invalid={has} upload={holdImage} bind:busy={imageBusy.survey} />
+        <SurveyBasics bind:f mode="create" invalid={has} note={problems.note} upload={holdImage} bind:busy={imageBusy.survey} />
         {#if config?.creationKeyRequired}<p class="hint">{t('create.needKey')}</p>{/if}
       </StepPanel>
 
@@ -448,7 +451,7 @@
             <span class="flex-1">{t('field.title')}</span>
             <span class="flex w-20 items-center gap-1.5">{t('field.capacity')} <InfoTip label={t('help.capacity')} text={t('help.capacityText')} /></span>
             <span class="w-20 max-sm:hidden"></span>
-            <span class="w-9"></span>
+            <span class="w-[44px]"></span>
           </div>
           <ol class="space-y-2">
             {#each projects as p, i (p.key)}
@@ -462,7 +465,7 @@
                     aria-label={t('field.projectTitle')}
                     aria-invalid={has(`projects.${p.key}.title`)}
                   />
-                  <input type="number" class="input !w-20" min="1" max="1000" bind:value={p.capacity} aria-label={t('field.capacity')} aria-invalid={has(`projects.${p.key}.capacity`)} />
+                  <input type="number" class="input !w-20" min="1" max="1000" bind:value={p.capacity} aria-label={t('field.capacity')} data-field={`projects.${p.key}.capacity`} aria-invalid={has(`projects.${p.key}.capacity`)} aria-describedby="places-{p.key}-error" />
                   <button
                     type="button"
                     class="link w-20 text-center no-underline max-sm:order-last max-sm:w-full max-sm:text-left"
@@ -470,10 +473,11 @@
                     aria-label={t('create.rowDetails', { n: i + 1 })}
                     onclick={() => (p.open = !p.open)}>{p.open ? t('common.less') : t('common.details')}{#if !p.open && p.files?.length}&nbsp;({p.files.length}){/if}</button
                   >
-                  <button type="button" class="btn-ghost h-9 w-9 !p-0" onclick={() => removeRow(i)} aria-label={t('create.removeOption', { n: i + 1 })} title={t('common.remove')}>✕</button>
+                  <button type="button" class="btn-icon" onclick={(e) => { removeRow(i); changed(e); }} aria-label={t('create.removeOption', { n: i + 1 })} data-tip={t('create.removeOption', { n: i + 1 })}><Icon name="close" /></button>
                 </div>
+                <FieldError text={problems.note(`projects.${p.key}.capacity`)} id="places-{p.key}" />
                 <!-- Stays mounted, so images still being added to the text are not lost. -->
-                <div class="mt-2 mb-4 space-y-3 rounded-lg bg-brand-50 p-3 dark:bg-neutral-800" hidden={!p.open}>
+                <div class="mt-2 mb-4 space-y-4 rounded-lg bg-brand-50 p-3 dark:bg-neutral-800" hidden={!p.open}>
                   <div>
                     <span class="mb-1 flex items-center gap-1.5"><span class="label !mb-0">{t('field.projectDescription')}</span><InfoTip label={t('help.markdown')} text={t('help.markdownText')} example={t('help.markdownExample')} after={t('help.markdownAfter')} /></span>
                     <MarkdownTextarea class="input w-full font-mono" rows={3} ariaLabel={t('field.projectDescription')} bind:value={p.descriptionMd} upload={holdImage} bind:busy={imageBusy[`p${p.key}`]} />
@@ -484,7 +488,7 @@
                         <li class="flex items-center gap-2">
                           <span class="min-w-0 truncate">{file.name}</span>
                           <span class="shrink-0 text-neutral-600 dark:text-neutral-400">{formatBytes(file.data.byteLength)}</span>
-                          <button type="button" class="link !text-red-700 dark:!text-red-400" onclick={() => (p.files = p.files!.filter((_, x) => x !== k))}>{t('common.remove')}</button>
+                          <button type="button" class="link py-3 !text-red-700 dark:!text-red-400" onclick={() => (p.files = p.files!.filter((_, x) => x !== k))}>{t('common.remove')}</button>
                         </li>
                       {/each}
                     </ul>
@@ -505,11 +509,11 @@
       </StepPanel>
 
       <StepPanel active={step === RULES} title={t('create.qRules')}>
-        <SurveyRules bind:f mode="create" invalid={has} />
+        <SurveyRules bind:f mode="create" invalid={has} note={problems.note} />
         <Fold title={t('create.more')} value={t('create.moreHint')} bind:open={moreOpen}>
           <div class="space-y-5">
-            <SurveyAccess bind:f mode="create" invalid={has} />
-            <SurveyExtras bind:f invalid={has} />
+            <SurveyAccess bind:f mode="create" invalid={has} note={problems.note} />
+            <SurveyExtras bind:f invalid={has} note={problems.note} />
           </div>
         </Fold>
       </StepPanel>
@@ -536,19 +540,19 @@
           </div>
         {/if}
         {#if config?.turnstileSiteKey}<div bind:this={turnstileEl}></div>{/if}
-        <p class="hint"><a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.createHint')}</a></p>
+        <p class="hint"><a class="hit underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.createHint')}</a></p>
       </StepPanel>
 
       {#if error}
         <p class="alert-error mt-5" role="alert">
-          {error}{#if step === CHECK && fieldErrors.length} <button type="button" class="ml-1 font-medium underline" onclick={() => { const fields = fieldErrors; const text = error!; wizard.go(stepOf(fields[0]!), { returning: true }); void showProblem({ text, fields }); }}>{t('common.change')}</button>{/if}
+          {error}{#if step === CHECK && fieldErrors.length} <button type="button" class="hit ml-1 font-medium underline" onclick={() => { const fields = fieldErrors; const text = error!; clearError(); wizard.go(stepOf(fields[0]!), { returning: true }); void showProblem({ text, fields }); }}>{t('common.change')}</button>{/if}
         </p>
       {/if}
       <div class="mt-7 flex items-center justify-between gap-3">
         {#if step > 0}<button type="button" class="btn-ghost -ml-3 !px-3" onclick={() => goTo(step - 1)}><Icon name="back" class="h-4 w-4" /> {t('common.back')}</button>
         {:else if config?.demo}<a class="link" href="/demo">{t('home.demo')}</a>{:else}<span></span>{/if}
         {#if step === CHECK}
-          <button class="btn-primary btn-lg" onclick={ignoreDoubleClick} disabled={busy || imagesBusy || (!!config?.turnstileSiteKey && !turnstileToken)}>{busy ? t('common.saving') : t('create.submit')}</button>
+          <button class="btn-primary btn-lg" onclick={ignoreDoubleClick} disabled={busy || imagesBusy}>{busy ? t('common.saving') : t('create.submit')}</button>
         {:else}
           <button class="btn-primary btn-lg" onclick={ignoreDoubleClick}>{t('common.next')}</button>
         {/if}

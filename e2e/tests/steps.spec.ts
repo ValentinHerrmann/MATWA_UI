@@ -84,7 +84,7 @@ test('student: a draft survives reloading, and the summary leads back to each st
   const code = page.getByLabel('Access code');
   const name = page.getByLabel('Name', { exact: true });
   await expect(code.or(name)).toBeVisible();
-  if (await code.isVisible()) await next(page);
+  if (await code.isVisible()) await page.getByRole('button', { name: 'Open survey' }).click();
   // Looking at a file does not go on to the next step.
   await page.getByRole('button', { name: 'View', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'Hide', exact: true })).toBeVisible();
@@ -101,7 +101,7 @@ test('student: a draft survives reloading, and the summary leads back to each st
   await page.waitForTimeout(500); // the draft is saved shortly after the last change
   await page.reload();
   await expect(code.or(name)).toBeVisible();
-  if (await code.isVisible()) await next(page);
+  if (await code.isVisible()) await page.getByRole('button', { name: 'Open survey' }).click();
   await expect(name).toHaveValue('Ada Lovelace');
   await next(page);
   await expect(page.getByRole('list', { name: 'Your ranking' }).getByRole('listitem')).toHaveCount(2);
@@ -115,13 +115,13 @@ test('student: a draft survives reloading, and the summary leads back to each st
   await name.fill('Grace Hopper');
   await next(page);
   await expect(page.getByText('Grace Hopper', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Submit', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send my choices' })).toBeVisible();
 
   // Going round the check with the browser's Back and Forward does not send an incomplete answer.
   await page.getByRole('button', { name: 'Change: Name' }).click();
   await name.fill('');
   await page.goBack();
-  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await page.getByRole('button', { name: 'Send my choices' }).click();
   await expect(page.getByText('Enter your name.')).toBeVisible();
   await expect(name).toBeFocused();
   await expect(page.getByTestId('demo-not-saved')).toHaveCount(0);
@@ -137,7 +137,7 @@ test('student: a draft survives reloading, and the summary leads back to each st
   );
   await page.reload();
   await expect(code.or(name)).toBeVisible();
-  if (await code.isVisible()) await next(page);
+  if (await code.isVisible()) await page.getByRole('button', { name: 'Open survey' }).click();
   await next(page);
   await next(page);
   await expect(page.getByText('Remove a few (5 of at most 4).')).toBeVisible();
