@@ -69,6 +69,11 @@ export function placeholder(label: string): string {
   return `![${label.replace(/[[\]]/g, '')}](uploading-${Date.now().toString(36)}-${counter})`;
 }
 
+/** The targets of all placeholders in the text: images that are not ready yet. */
+export function pendingUrls(md: string): string[] {
+  return Array.from(md.matchAll(/\]\((uploading-[0-9a-z]+-\d+)\)/g), (m) => m[1]!);
+}
+
 /**
  * Inserts `text` replacing the selection [start, end). Adds a line break before/after when the
  * image would otherwise be glued to surrounding text. Returns the new value and the caret position.

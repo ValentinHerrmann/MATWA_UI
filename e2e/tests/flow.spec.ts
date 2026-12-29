@@ -107,12 +107,12 @@ async function studentSubmit(browser: Browser, c: Created, name: string, picks: 
   const errors = watchConsole(page);
   await page.goto(c.studentPath);
   await page.getByLabel('Access code').fill(c.accessCode);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Open survey' }).click();
   await page.getByLabel('Name', { exact: true }).fill(name);
   await next(page);
   for (const p of picks) await page.getByRole('button', { name: `Add “${p}”` }).click();
   await next(page);
-  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await page.getByRole('button', { name: 'Send my choices' }).click();
   const thanks = page.getByText(`Thank you, ${name.trim()}!`);
   const taken = page.getByText('There is already an answer for this name');
   await expect(thanks.or(taken)).toBeVisible();
@@ -201,7 +201,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   const draft = await draftCtx.newPage();
   await draft.goto(c.studentPath);
   await draft.getByLabel('Access code').fill(c.accessCode);
-  await draft.getByRole('button', { name: 'Continue' }).click();
+  await draft.getByRole('button', { name: 'Open survey' }).click();
   await expect(draft.getByText('This survey is not open yet.')).toBeVisible();
   await draftCtx.close();
 
@@ -214,7 +214,7 @@ test('creator, students, matching (paste fallback), publish and results', async 
   const bad = await badCtx.newPage();
   await bad.goto(c.studentPath);
   await bad.getByLabel('Access code').fill('WRONGCODE');
-  await bad.getByRole('button', { name: 'Continue' }).click();
+  await bad.getByRole('button', { name: 'Open survey' }).click();
   await expect(bad.getByText('Wrong credentials.')).toBeVisible();
   // Without the #k= key the code alone is useless: no code field, just a hint.
   await bad.goto('about:blank');
@@ -335,7 +335,7 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
   const errors = watchConsole(page);
   await page.goto(c.studentPath);
   await page.getByLabel('Access code').fill(c.accessCode);
-  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('button', { name: 'Open survey' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Grace Hopper');
   await next(page);
   await page.getByRole('button', { name: 'Add “Alpha”' }).click();
@@ -348,7 +348,7 @@ test('mobile ranking with buttons @mobile', async ({ page, browser }, info) => {
   await page.waitForTimeout(400); // let the reorder animation settle for the screenshot
   await shot(page, 'mobile-ranking');
   await next(page);
-  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await page.getByRole('button', { name: 'Send my choices' }).click();
   await expect(page.getByText('Thank you, Grace Hopper!')).toBeVisible();
   const receipt = page.locator('ol li');
   await expect(receipt.first()).toContainText('Gamma');
@@ -615,9 +615,35 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await pick();
   await dialog.getByRole('button', { name: 'Upload anyway' }).click();
   await expect(page.getByRole('cell', { name: 'data.zip' })).toBeVisible();
-  await page.getByRole('button', { name: 'Rename' }).click();
-  await expect(dialog.getByLabel('New file name')).toBeFocused();
-  await dialog.getByLabel('New file name').fill('renamed.zip');
+  // The name is edited in its row; nothing around it moves.
+  const newName = page.getByLabel('New file name');
+  const actions = page.getByRole('button', { name: 'Rename' });
+  await actions.scrollIntoViewIfNeeded();
+  const place = await actions.boundingBox();
+  await actions.click();
+  await expect(newName).toBeFocused();
+  expect(await actions.boundingBox()).toEqual(place);
+  await newName.fill('discarded.zip');
+  await page.keyboard.press('Escape');
+  await expect(newName).toHaveCount(0);
+  await expect(actions).toBeFocused();
+  await expect(page.getByRole('cell', { name: 'data.zip' })).toBeVisible();
+  await actions.click();
+  await newName.fill('renamed.zip');
+  // Switching windows and confirming a word of an input method do not save yet.
+  await newName.evaluate((el) => {
+    el.dispatchEvent(new FocusEvent('blur'));
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true }));
+  });
+  await expect(newName).toBeFocused();
+  await expect(newName).toBeEditable();
+  // A failure keeps the typed name for another try.
+  await page.route('**/files/*', (r) => (r.request().method() === 'PATCH' ? r.abort() : r.fallback()));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(newName).toHaveValue('renamed.zip');
+  await expect(newName).toBeFocused();
+  await page.unroute('**/files/*');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('cell', { name: 'renamed.zip' })).toBeVisible();
   await expect(dialog).toBeHidden();
@@ -626,6 +652,14 @@ test('asks in the page, not with browser pop-ups, before deleting and renaming',
   await expect(page.getByText('No files yet.')).toBeVisible();
   // Going back closes a question that belongs to the page left behind.
   await page.getByRole('navigation', { name: 'More' }).getByRole('link', { name: 'Settings' }).click();
+  // A deletion date that is too late is refused, not shortened.
+  const expiry = page.getByLabel('Delete on');
+  const allowed = await expiry.inputValue();
+  await expiry.fill(`${new Date().getFullYear() + 3}-01-01`);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('The deletion date can be at most one year ahead.')).toBeVisible();
+  await expect(expiry).toBeFocused();
+  await expiry.fill(allowed);
   await page.getByText('New admin link, new PIN, new keys').click();
   await page.getByRole('button', { name: 'Re-encrypt with new keys' }).click();
   await expect(dialog).toBeVisible();

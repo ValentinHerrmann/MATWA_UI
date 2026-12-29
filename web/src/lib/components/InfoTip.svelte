@@ -45,11 +45,11 @@
   <button
     bind:this={button}
     type="button"
-    class="inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full border text-[11px] leading-none font-semibold {open
+    class="hit inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs leading-none font-semibold after:!top-auto after:!-bottom-1 after:!translate-y-0 {open
       ? 'border-brand-700 bg-brand-700 text-white dark:border-brand-400 dark:bg-brand-400 dark:text-neutral-950'
-      : 'border-neutral-400 text-neutral-600 hover:border-brand-700 hover:text-brand-700 dark:border-neutral-500 dark:text-neutral-300 dark:hover:border-brand-300 dark:hover:text-brand-300'}"
+      : 'border-field text-neutral-600 hover:border-brand-700 hover:text-brand-700 dark:border-neutral-500 dark:text-neutral-300 dark:hover:border-brand-300 dark:hover:text-brand-300'}"
     aria-label={label}
-    title={label}
+    data-tip={open ? undefined : label}
     aria-expanded={open}
     aria-controls={id}
     onclick={toggle}>i</button

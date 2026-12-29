@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Check } from '$lib/check.svelte';
+  import FieldError from '$components/FieldError.svelte';
+  import Skeleton from '$components/Skeleton.svelte';
   import { onMount, untrack } from 'svelte';
   import { page } from '$app/state';
   import type { PublicConfigDto } from '@matwa/shared';
@@ -87,8 +90,12 @@
     };
   });
 
+  const linkGiven = new Check(() => (linkInput.trim() ? null : t('admin.linkMissing')));
+  const pinGiven = new Check(() => (pin.trim() ? null : t('admin.pinMissing')));
   async function login(e: SubmitEvent) {
     e.preventDefault();
+    const pinFine = pinGiven.passes('pin');
+    if ((!token && !linkGiven.passes('link')) || !pinFine) return;
     let tok = token;
     if (!tok) {
       const raw = linkInput.trim();
@@ -155,26 +162,28 @@
     <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.notFoundHint')}</p>
   </div>
 {:else if needLogin}
-  <form class="card mx-auto max-w-md space-y-4" onsubmit={login}>
+  <form class="card mx-auto max-w-md space-y-4" onsubmit={login} novalidate>
     <h1 class="text-xl font-semibold">{t('admin.login')}</h1>
     {#if token}
       <p class="alert-info">{t('admin.linkDetected')}</p>
     {:else}
       <div>
         <label class="label" for="link">{t('admin.linkOrToken')}</label>
-        <input id="link" class="input font-mono" bind:value={linkInput} oninput={pastedLinkPin} autocomplete="off" required />
+        <input id="link" class="input font-mono" bind:value={linkInput} oninput={() => { linkGiven.clear(); pastedLinkPin(); }} onblur={linkGiven.blur} aria-invalid={!!linkGiven.error} aria-describedby="link-error" autocomplete="off" required />
+        <FieldError text={linkGiven.error} id="link" />
       </div>
     {/if}
     <div>
       <label class="label" for="pin">{t('create.pin')}</label>
-      <input id="pin" class="input font-mono" inputmode="numeric" bind:value={pin} autocomplete="off" required />
+      <input id="pin" class="input font-mono" inputmode="numeric" bind:value={pin} oninput={pinGiven.clear} onblur={pinGiven.blur} aria-invalid={!!pinGiven.error} aria-describedby="pin-error" autocomplete="off" required />
+      <FieldError text={pinGiven.error} id="pin" />
     </div>
     {#if loginError}<p class="alert-error" role="alert">{loginError}</p>{/if}
     <button class="btn-primary w-full" disabled={busy}>{t('admin.loginButton')}</button>
     <p class="hint">{t('admin.lostPin')}</p>
   </form>
 {:else if !survey}
-  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
+  <Skeleton wide />
 {:else}
   <div class="mx-auto max-w-6xl space-y-5">
     {#if survey.demo}<DemoBanner view="admin" studentHref={studentLink(window.location.origin, survey.slug, survey.studentLinkKey)} accessCode={survey.accessCode} />{/if}
@@ -191,7 +200,7 @@
           <a
             href="?tab={s}"
             aria-current={tab === s ? 'page' : undefined}
-            class="font-medium {tab === s ? 'text-neutral-900 underline decoration-2 underline-offset-4 dark:text-white' : 'link no-underline'}"
+            class="hit font-medium {tab === s ? 'text-neutral-900 underline decoration-2 underline-offset-4 dark:text-white' : 'link no-underline'}"
             onclick={(e) => {
               e.preventDefault();
               selectTab(s);

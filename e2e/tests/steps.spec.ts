@@ -84,7 +84,7 @@ test('student: a draft survives reloading, and the summary leads back to each st
   const code = page.getByLabel('Access code');
   const name = page.getByLabel('Name', { exact: true });
   await expect(code.or(name)).toBeVisible();
-  if (await code.isVisible()) await next(page);
+  if (await code.isVisible()) await page.getByRole('button', { name: 'Open survey' }).click();
   // Looking at a file does not go on to the next step.
   await page.getByRole('button', { name: 'View', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'Hide', exact: true })).toBeVisible();
@@ -101,7 +101,7 @@ test('student: a draft survives reloading, and the summary leads back to each st
   await page.waitForTimeout(500); // the draft is saved shortly after the last change
   await page.reload();
   await expect(code.or(name)).toBeVisible();
-  if (await code.isVisible()) await next(page);
+  if (await code.isVisible()) await page.getByRole('button', { name: 'Open survey' }).click();
   await expect(name).toHaveValue('Ada Lovelace');
   await next(page);
   await expect(page.getByRole('list', { name: 'Your ranking' }).getByRole('listitem')).toHaveCount(2);
@@ -115,13 +115,13 @@ test('student: a draft survives reloading, and the summary leads back to each st
   await name.fill('Grace Hopper');
   await next(page);
   await expect(page.getByText('Grace Hopper', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Submit', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send my choices' })).toBeVisible();
 
   // Going round the check with the browser's Back and Forward does not send an incomplete answer.
   await page.getByRole('button', { name: 'Change: Name' }).click();
   await name.fill('');
   await page.goBack();
-  await page.getByRole('button', { name: 'Submit', exact: true }).click();
+  await page.getByRole('button', { name: 'Send my choices' }).click();
   await expect(page.getByText('Enter your name.')).toBeVisible();
   await expect(name).toBeFocused();
   await expect(page.getByTestId('demo-not-saved')).toHaveCount(0);
@@ -137,7 +137,7 @@ test('student: a draft survives reloading, and the summary leads back to each st
   );
   await page.reload();
   await expect(code.or(name)).toBeVisible();
-  if (await code.isVisible()) await next(page);
+  if (await code.isVisible()) await page.getByRole('button', { name: 'Open survey' }).click();
   await next(page);
   await next(page);
   await expect(page.getByText('Remove a few (5 of at most 4).')).toBeVisible();
@@ -168,4 +168,93 @@ test('an imported description can be cleared, and private results are not offere
   await page.getByText('Results link for your class').click();
   await expect(page.getByText(/^The results are set to “Private”/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy message with link' })).toHaveCount(0);
+});
+
+test('new survey: two tabs keep separate drafts, and rejected fields always say why', async ({ page }) => {
+  const other = await page.context().newPage();
+  await page.goto('/new');
+  await page.getByLabel('Title', { exact: true }).fill('First survey');
+  await other.goto('/new');
+  await expect(other.getByLabel('Title', { exact: true })).toHaveValue('');
+  await other.getByLabel('Title', { exact: true }).fill('Second survey');
+  await page.reload();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('First survey');
+  // A closed tab leaves its draft to the next one.
+  await other.close();
+  const third = await page.context().newPage();
+  await third.goto('/new');
+  await expect(third.getByLabel('Title', { exact: true })).toHaveValue('Second survey');
+  await third.close();
+
+  await next(page);
+  await next(page);
+  await page.getByLabel('Maximum number of choices').fill('500');
+  await next(page);
+  await expect(page.getByText('The maximum can be at most 200.')).toBeVisible();
+  await expect(page.getByLabel('Maximum number of choices')).toBeFocused();
+  await page.getByLabel('Maximum number of choices').fill('3');
+  await next(page);
+
+  // The server rejects a field that has no place for a message of its own.
+  await page.route('**/api/surveys', (r) => r.fulfill({ status: 400, json: { error: { code: 'VALIDATION', message: 'x', details: [{ path: ['descriptionMd'] }] } } }));
+  await page.getByRole('button', { name: 'Create survey' }).click();
+  const alert = page.getByRole('alert');
+  const text = (await alert.innerText()).replace(/\s*Change$/, '');
+  await alert.getByRole('button', { name: 'Change' }).click();
+  await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
+  await expect(alert).toHaveText(text);
+});
+
+test('new survey: a draft survives reloading without the codes, and can be discarded', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  const title = page.getByLabel('Title', { exact: true });
+  const draft = page.getByTestId('draft');
+  const stored = () => page.evaluate(() => Object.entries(localStorage).find(([k]) => k.startsWith('draft-new-survey:'))?.[1] ?? null);
+  await page.goto('/new');
+  await expect(title).toBeVisible();
+  await expect(draft).toHaveCount(0);
+  expect(await stored()).toBeNull();
+  await title.fill('Project week');
+  await next(page);
+  await fillOptions(page, [['Robotics', 4]]);
+  await next(page);
+  await page.getByText('More settings').click();
+  const code = await page.getByLabel('Access code', { exact: true }).inputValue();
+  expect(await stored()).toContain('Robotics');
+  expect(await stored()).not.toContain(code);
+
+  await page.reload();
+  await expect(draft).toContainText('Your draft is back');
+  await expect(title).toHaveValue('Project week');
+  await next(page);
+  await expect(page.getByRole('textbox', { name: 'Option title' }).first()).toHaveValue('Robotics');
+  await expect(page.getByRole('spinbutton').first()).toHaveValue('4');
+
+  // Discarding asks first, then starts over.
+  await page.getByRole('button', { name: 'Discard draft' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Discard the draft “Project week”?');
+  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(draft).toBeVisible();
+  await page.getByRole('button', { name: 'Discard draft' }).click();
+  await dialog.getByRole('button', { name: 'Discard draft' }).click();
+  await expect(title).toHaveValue('');
+  await expect(title).toBeFocused();
+  await expect(draft).toHaveCount(0);
+  await page.reload();
+  await expect(title).toHaveValue('');
+  await expect(draft).toHaveCount(0);
+
+  // Creating the survey removes the draft.
+  await title.fill('Project week');
+  await next(page);
+  await next(page);
+  await next(page);
+  await create(page);
+  expect(await stored()).toBeNull();
+  await page.goto('/new');
+  await expect(title).toHaveValue('');
+  expect(errors).toEqual([]);
 });

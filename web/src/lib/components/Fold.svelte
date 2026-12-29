@@ -26,7 +26,7 @@
       <span class="block font-medium break-anywhere text-neutral-900 dark:text-white">{title}</span>
       {#if value}<span class="block text-sm break-anywhere text-neutral-600 dark:text-neutral-400">{value}</span>{/if}
     </span>
-    <Icon name="down" class="h-5 w-5 text-neutral-600 transition-transform dark:text-neutral-400 {open ? 'rotate-180' : ''}" />
+    <Icon name="down" class="h-5 w-5 text-neutral-600 transition-transform duration-150 ease-out motion-reduce:transition-none dark:text-neutral-400 {open ? 'rotate-180' : ''}" />
   </summary>
   <div class={card ? 'px-4 pt-1 pb-5 sm:px-6' : 'px-4 pt-2 pb-4'}>{@render children()}</div>
 </details>

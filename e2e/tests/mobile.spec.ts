@@ -85,7 +85,7 @@ test('@mobile admin and student pages fit a phone screen', async ({ page, contex
   for (let i = 0; i < 3; i++) await student.getByRole('button', { name: /^Add “/ }).first().click();
   expect(await overflowing(student), 'student with ranking').toEqual([]);
   await next(student);
-  await expect(student.getByRole('button', { name: 'Submit', exact: true })).toBeVisible();
+  await expect(student.getByRole('button', { name: 'Send my choices' })).toBeVisible();
   expect(await overflowing(student), 'student check').toEqual([]);
 });
 

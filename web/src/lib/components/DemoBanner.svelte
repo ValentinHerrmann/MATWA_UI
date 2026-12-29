@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from './Icon.svelte';
   import { t } from '$lib/i18n/index.svelte';
 
   /**
@@ -19,10 +20,10 @@
   </p>
   <p class="flex flex-wrap gap-x-5 gap-y-1 font-medium">
     {#if view === 'admin' && studentHref}
-      <a class="underline underline-offset-4" href={studentHref} target="_blank" rel="noopener">{t('demo.toStudent')} ↗</a>
+      <a class="hit py-1 underline underline-offset-4" href={studentHref} target="_blank" rel="noopener">{t('demo.toStudent')} <Icon name="external" class="inline h-4 w-4" /></a>
     {:else if view === 'student'}
-      <a class="underline underline-offset-4" href="/demo">{t('demo.toAdmin')}</a>
+      <a class="hit py-1 underline underline-offset-4" href="/demo">{t('demo.toAdmin')}</a>
     {/if}
-    <a class="underline underline-offset-4" href="/new">{t('demo.createOwn')}</a>
+    <a class="hit py-1 underline underline-offset-4" href="/new">{t('demo.createOwn')}</a>
   </p>
 </aside>

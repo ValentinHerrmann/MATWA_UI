@@ -2,6 +2,8 @@
   import '../app.css';
   import { onMount, type Snippet } from 'svelte';
   import { i18n, initLocale, setLocale, t } from '$lib/i18n/index.svelte';
+  import Icon from '$components/Icon.svelte';
+  import Tooltip from '$components/Tooltip.svelte';
   import AskDialog from '$components/AskDialog.svelte';
   import { initTheme, theme, toggleTheme } from '$lib/theme.svelte';
 
@@ -16,29 +18,25 @@
 
 <div class="flex min-h-screen flex-col">
   <header class="no-print bg-white dark:bg-neutral-900">
-    <div class="flex w-full items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:gap-4 sm:pt-[max(0.75rem,env(safe-area-inset-top))] sm:pb-3">
-      <a href="/" class="flex min-w-0 items-center gap-2 text-neutral-900 sm:gap-3 dark:text-white">
+    <div class="flex w-full items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 sm:gap-4">
+      <a href="/" class="flex min-h-[44px] min-w-0 items-center gap-2 text-neutral-900 sm:gap-3 dark:text-white">
         <img src="/favicon.svg" alt="" class="h-7 w-7 shrink-0" />
         <span class="truncate text-lg font-semibold">{t('app.name')}</span>
       </a>
       <div class="flex shrink-0 items-center gap-1 sm:gap-4">
       <button
-        class="flex h-10 w-10 items-center justify-center rounded-full sm:h-auto sm:w-auto sm:p-1.5 text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-white"
+        class="btn-icon"
         onclick={toggleTheme}
         aria-label={theme.dark ? t('app.toLight') : t('app.toDark')}
-        title={theme.dark ? t('app.toLight') : t('app.toDark')}
+        data-tip={theme.dark ? t('app.toLight') : t('app.toDark')}
       >
-        {#if theme.dark}
-          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" /></svg>
-        {:else}
-          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
-        {/if}
+        <Icon name={theme.dark ? 'sun' : 'moon'} />
       </button>
       <div class="flex items-center text-sm" role="group" aria-label={t('app.language')}>
         {#each ['de', 'en'] as const as l, i (l)}
           {#if i > 0}<span class="px-1 text-neutral-300 dark:text-neutral-600" aria-hidden="true">|</span>{/if}
           <button
-            class="min-h-10 px-2 py-0.5 font-medium sm:min-h-0 sm:px-1 {i18n.locale === l
+            class="min-h-[44px] min-w-[44px] px-2 font-medium {i18n.locale === l
               ? 'text-brand-700 underline decoration-2 underline-offset-4 dark:text-brand-300'
               : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'}"
             aria-pressed={i18n.locale === l}
@@ -58,10 +56,11 @@
     <div class="flex w-full flex-wrap items-center justify-between gap-2 px-safe [--pad-x:0.75rem] sm:[--pad-x:1.5rem] lg:[--pad-x:2rem] pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <span>{t('app.footer')}</span>
       <nav class="flex flex-wrap gap-x-4 gap-y-2" aria-label={t('legal.imprint')}>
-        <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/impressum">{t('legal.imprint')}</a>
-        <a class="underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/datenschutz">{t('legal.privacy')}</a>
+        <a class="hit underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/impressum">{t('legal.imprint')}</a>
+        <a class="hit underline underline-offset-2 hover:text-neutral-800 dark:hover:text-neutral-200" href="/datenschutz">{t('legal.privacy')}</a>
       </nav>
     </div>
   </footer>
 </div>
 <AskDialog />
+<Tooltip />

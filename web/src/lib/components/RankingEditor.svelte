@@ -4,6 +4,7 @@
   import { flip } from 'svelte/animate';
   import { countChoices, type FileDto, type Ranking } from '@matwa/shared';
   import { t } from '$lib/i18n/index.svelte';
+  import Icon from './Icon.svelte';
   import Markdown from './Markdown.svelte';
   import FileList from './FileList.svelte';
   import { withoutEmbedded } from '$lib/markdownImages';
@@ -49,7 +50,8 @@
   let dragging = $state(false);
   let announcement = $state('');
   let expanded = $state<Record<number, boolean>>({});
-  const flipMs = 150;
+  /** No sliding rows for people who asked for less motion. */
+  const flipMs = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 150;
 
   const toRanking = (items: Item[]): Ranking => items.map((r) => (isGap(r) ? null : r.id));
 
@@ -160,11 +162,11 @@
         <li animate:flip={{ duration: flipMs }} class="flex items-center gap-3 rounded-lg border p-2 pl-3 {isGap(item) ? 'border-dashed border-neutral-400 dark:border-neutral-600' : 'border-brand-200 bg-brand-50 dark:border-neutral-700 dark:bg-neutral-800'}">
           <span class="w-6 shrink-0 text-xl font-semibold tabular-nums {isGap(item) ? 'text-neutral-600 dark:text-neutral-400' : 'text-brand-700 dark:text-brand-300'}">{idx + 1}</span>
           <span class="min-w-0 flex-1 cursor-grab break-anywhere hyphens-auto {isGap(item) ? 'text-neutral-600 dark:text-neutral-400' : 'font-medium'}">{title(item.id)}</span>
-          <!-- Phones: ▲/▼ stacked, ✕ beside them, so the title keeps most of the row. -->
-          <div class="grid shrink-0 grid-flow-col grid-rows-2 gap-0.5 sm:flex sm:gap-1">
-            <button type="button" class="btn-ghost btn-sm max-sm:h-10 max-sm:w-10 max-sm:p-0" disabled={disabled || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: title(item.id) })}>▲</button>
-            <button type="button" class="btn-ghost btn-sm max-sm:h-10 max-sm:w-10 max-sm:p-0" disabled={disabled || idx === ranked.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: title(item.id) })}>▼</button>
-            <button type="button" class="btn-ghost btn-sm row-span-2 max-sm:h-full max-sm:w-10 max-sm:p-0" disabled={disabled} onclick={() => remove(item.id)} aria-label={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : t('rank.remove', { title: title(item.id) })} title={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : undefined}>✕</button>
+          <!-- Phones: up and down stacked, remove beside them, so the title keeps most of the row. -->
+          <div class="grid shrink-0 grid-flow-col grid-rows-2 sm:flex">
+            <button type="button" class="btn-icon" disabled={disabled || idx === 0} onclick={() => move(idx, -1)} aria-label={t('rank.moveUp', { title: title(item.id) })} data-tip={t('rank.moveUp', { title: title(item.id) })}><Icon name="up" class="h-4 w-4" /></button>
+            <button type="button" class="btn-icon" disabled={disabled || idx === ranked.length - 1} onclick={() => move(idx, 1)} aria-label={t('rank.moveDown', { title: title(item.id) })} data-tip={t('rank.moveDown', { title: title(item.id) })}><Icon name="down" class="h-4 w-4" /></button>
+            <button type="button" class="btn-icon row-span-2 max-sm:h-full" disabled={disabled} onclick={() => remove(item.id)} aria-label={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : t('rank.remove', { title: title(item.id) })} data-tip={isGap(item) ? t('rank.closeGap', { rank: idx + 1 }) : t('rank.remove', { title: title(item.id) })}><Icon name="close" class="h-4 w-4" /></button>
           </div>
         </li>
       {/each}
@@ -191,11 +193,11 @@
             <span class="min-w-0 flex-1 basis-36 cursor-grab text-sm break-anywhere">{p?.title}</span>
             <span class="ml-auto flex shrink-0 items-center gap-1">
             {#if showDetails && (p?.descriptionMd || p?.files?.length)}
-              <button type="button" class="btn-ghost btn-sm max-sm:min-h-9" aria-expanded={!!expanded[item.id]} onclick={() => (expanded[item.id] = !expanded[item.id])}>
+              <button type="button" class="btn-ghost btn-sm !min-h-[44px]" aria-expanded={!!expanded[item.id]} onclick={() => (expanded[item.id] = !expanded[item.id])}>
                 {expanded[item.id] ? t('common.less') : t('common.details')}
               </button>
             {/if}
-            <button type="button" class="btn-secondary btn-sm max-sm:min-h-9" disabled={disabled || full} onclick={() => add(item.id)} aria-label={t('rank.add', { title: p?.title ?? '' })}>
+            <button type="button" class="btn-secondary btn-sm !min-h-[44px]" disabled={disabled || full} onclick={() => add(item.id)} aria-label={t('rank.add', { title: p?.title ?? '' })}>
               + {t('rank.addShort')}
             </button>
             </span>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import type { AdminData } from '$lib/adminData.svelte';
   import { api } from '$lib/api';
   import { ask } from '$lib/ask.svelte';
@@ -38,7 +39,7 @@
   >
     {#snippet actions()}
       {#if isPublished}
-        {#if survey.resultsMode !== 'private'}<a class="btn-primary btn-lg" href={resultsLink(window.location.origin, survey.slug, survey.resultsLinkKey)} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>{/if}
+        {#if survey.resultsMode !== 'private'}<a class="btn-primary btn-lg" href={resultsLink(window.location.origin, survey.slug, survey.resultsLinkKey)} target="_blank" rel="noopener">{t('overview.viewResults')}<Icon name="external" class="h-4 w-4" /></a>{/if}
         <button class="link" onclick={unpublish}>{t('matching.unpublish')}</button>
       {:else}
         <button class="btn-primary btn-lg" onclick={() => goto('allocate')}>{t('publish.toAllocate')}</button>

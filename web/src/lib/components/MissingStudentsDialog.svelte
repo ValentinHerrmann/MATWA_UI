@@ -84,6 +84,10 @@
   }
 
   async function apply() {
+    if (!toAdd.length && !renames.length) {
+      act.error = t('missing.nothing');
+      return;
+    }
     const [rename, add] = [renames, toAdd];
     const total = { added: 0, renamed: 0 };
     const ok = await act.run(
@@ -124,7 +128,7 @@
         : t('missing.apply', { n: toAdd.length }),
   );
   const seg = (on: boolean) =>
-    `px-3 py-1.5 text-sm font-medium ${on ? 'bg-brand-700 text-white dark:bg-brand-500' : 'bg-white text-neutral-700 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'}`;
+    `min-h-[44px] px-3 text-sm font-medium ${on ? 'bg-brand-700 text-white dark:bg-brand-500' : 'bg-white text-neutral-700 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'}`;
 </script>
 
 <Modal bind:open title={t('missing.title')} wide>
@@ -148,7 +152,7 @@
       {/if}
     </div>
     {#if input.guessedOrder}
-      <label class="flex items-center gap-2 text-sm">
+      <label class="check">
         <input type="checkbox" checked={order} onchange={(e) => (lastNameFirst = (e.target as HTMLInputElement).checked)} />
         {t('missing.lastNameFirst')}
       </label>
@@ -171,7 +175,7 @@
           <div class="grid items-center gap-x-3 gap-y-1 sm:grid-cols-2">
             <span class="min-w-0 text-sm font-medium break-anywhere">{s.name}</span>
             <div class="min-w-0">
-              <select class="input py-1 max-sm:py-2" aria-label={t('missing.assign', { name: s.name })} value={chosen} onchange={(e) => match(s.id, (e.target as HTMLSelectElement).value)}>
+              <select class="input" aria-label={t('missing.assign', { name: s.name })} value={chosen} onchange={(e) => match(s.id, (e.target as HTMLSelectElement).value)}>
                 <option value="">{t('missing.noMatch')}</option>
                 {#each comparison.missing as n (n)}{#if n === chosen || !taken.has(n)}<option value={n}>{n}</option>{/if}{/each}
               </select>
@@ -187,7 +191,7 @@
         <legend class="px-1 text-sm font-semibold">{t('missing.toAdd', { n: toAdd.length })}</legend>
         <ul class="grid max-h-72 gap-x-4 overflow-y-auto text-sm sm:grid-cols-2 lg:grid-cols-3">
           {#each missing as n (n)}
-            <li class="min-w-0"><label class="flex items-start gap-2 py-1"><input type="checkbox" class="mt-1" checked={!left.has(n)} onchange={() => toggle(n)} /> <span class="min-w-0 break-anywhere">{n}</span></label></li>
+            <li class="min-w-0"><label class="check"><input type="checkbox" checked={!left.has(n)} onchange={() => toggle(n)} /> <span class="min-w-0 break-anywhere">{n}</span></label></li>
           {/each}
         </ul>
       </fieldset>
@@ -198,6 +202,6 @@
   </div>
   {#snippet footer()}
     <button class="btn-secondary" onclick={() => (open = false)}>{t('common.close')}</button>
-    <button class="btn-primary" disabled={act.busy || (!toAdd.length && !renames.length)} onclick={apply}>{act.busy ? t('common.saving') : applyLabel}</button>
+    <button class="btn-primary" disabled={act.busy} onclick={apply}>{act.busy ? t('common.saving') : applyLabel}</button>
   {/snippet}
 </Modal>

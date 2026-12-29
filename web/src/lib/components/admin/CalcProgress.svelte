@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from '../Icon.svelte';
   import { allocationKind } from '$lib/allocationNames';
   import type { CalcProgress, ProgressStatus, ProgressStep, ProgressVariant } from '$lib/calcProgress.svelte';
   import { t } from '$lib/i18n/index.svelte';
@@ -38,7 +39,7 @@
   const icons: Record<ProgressStatus, { sign: string; cls: string }> = {
     waiting: { sign: '', cls: 'border border-neutral-300 dark:border-neutral-600' },
     running: { sign: '', cls: 'border-2 border-brand-200 border-t-brand-700 motion-safe:animate-spin dark:border-brand-800 dark:border-t-brand-300' },
-    done: { sign: '✓', cls: 'bg-[#2e7d57] text-white' },
+    done: { sign: '', cls: 'bg-[#2e7d57] text-white' },
     failed: { sign: '!', cls: 'bg-amber-600 text-white' },
     skipped: { sign: '–', cls: 'bg-neutral-200 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200' },
   };
@@ -96,6 +97,6 @@
 </section>
 
 {#snippet icon(status: ProgressStatus)}
-  <span class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold {icons[status].cls}" aria-hidden="true">{icons[status].sign}</span>
+  <span class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-semibold {icons[status].cls}" aria-hidden="true">{#if status === 'done'}<Icon name="check" class="h-3.5 w-3.5" />{:else}{icons[status].sign}{/if}</span>
   <span class="sr-only">{t(`alloc.live.status.${status}`)}</span>
 {/snippet}

@@ -54,8 +54,8 @@
   <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
     <button class={due ? 'btn-primary' : 'btn-tonal'} onclick={copyInvitation}><Icon name={copied ? 'check' : 'share'} class="h-4 w-4" />{copied ? t('common.copied') : t(which === 'survey' ? 'share.copyInvitation' : 'share.copyResults')}</button>
     <!-- Once published, the page's main button already leads to the results. -->
-    {#if which === 'survey'}<a class="link" href={sLink} target="_blank" rel="noopener">{t('collect.preview')} ↗</a>
-    {:else if survey.status !== 'published'}<a class="link" href={rLink} target="_blank" rel="noopener">{t('overview.viewResults')} ↗</a>{/if}
+    {#if which === 'survey'}<a class="link" href={sLink} target="_blank" rel="noopener">{t('collect.preview')} <Icon name="external" class="inline h-4 w-4" /></a>
+    {:else if survey.status !== 'published'}<a class="link" href={rLink} target="_blank" rel="noopener">{t('overview.viewResults')} <Icon name="external" class="inline h-4 w-4" /></a>{/if}
   </div>
   {/if}
   <Fold title={t('share.fields')}>

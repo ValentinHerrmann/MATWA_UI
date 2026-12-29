@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n/index.svelte';
   import type { SurveyForm } from '$lib/surveyForm';
+  import FieldError from './FieldError.svelte';
   import InfoTip from './InfoTip.svelte';
   import Markdown from './Markdown.svelte';
   import MarkdownTextarea from './MarkdownTextarea.svelte';
@@ -11,12 +12,15 @@
     f = $bindable(),
     mode,
     invalid = () => false,
+    note = () => null,
     upload,
     busy = $bindable(),
   }: {
     f: SurveyForm;
     mode: 'create' | 'edit';
     invalid?: (field: string) => boolean;
+    /** The message to show below a field. */
+    note?: (field: string) => string | null;
     /** Uploads a pasted/dropped image and returns its URL; enables images in the description. */
     upload?: (file: File) => Promise<string>;
     /** True while images are uploading; the caller must not save meanwhile. */
@@ -33,7 +37,8 @@
 
 <div>
   <label class="label" for="sf-title">{t('field.title')}</label>
-  <input id="sf-title" class="input py-2.5 text-lg" bind:value={f.title} required maxlength="200" placeholder={mode === 'create' ? t('create.titlePlaceholder') : ''} aria-invalid={invalid('title')} />
+  <input id="sf-title" class="input py-2.5 text-lg" bind:value={f.title} required maxlength="200" placeholder={mode === 'create' ? t('create.titlePlaceholder') : ''} data-field="title" aria-invalid={invalid('title')} aria-describedby="sf-title-error" />
+  <FieldError text={note('title')} id="sf-title" />
 </div>
 {#if wanted}
   <div>

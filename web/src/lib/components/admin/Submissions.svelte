@@ -7,6 +7,8 @@
   import { answersTable, answersText, demandStats, demandTable, fileStem, mimeOf, toDelimited, type TableFormat } from '$lib/exporters';
   import { downloadText, formatDate, runPool } from '$lib/format';
   import { i18n, t } from '$lib/i18n/index.svelte';
+  import { Check } from '$lib/check.svelte';
+  import FieldError from '../FieldError.svelte';
   import AnswerImportDialog from '../AnswerImportDialog.svelte';
   import ExportMenu from '../ExportMenu.svelte';
   import MissingStudentsDialog from '../MissingStudentsDialog.svelte';
@@ -99,7 +101,7 @@
   async function bulk(kind: 'lock' | 'unlock' | 'delete') {
     const ids = picked.map((s) => s.id);
     if (!ids.length) return;
-    if (kind === 'delete' && !(await ask({ title: t('common.delete'), text: t('subs.confirmBulkDelete', { n: ids.length }), action: t('common.delete'), danger: true }))) return;
+    if (kind === 'delete' && !(await ask({ title: t('subs.confirmBulkDelete', { n: ids.length }), text: t('common.cannotUndo'), action: t('common.delete'), danger: true }))) return;
     await act.run(async () => {
       try {
         await runPool(
@@ -122,6 +124,7 @@
     editing = { id: null, name: '', ranking: [], random: false, comment: '', locked: true };
     known = allowed = [];
     act.error = null;
+    named.clear();
     editOpen = true;
   }
   function openEdit(s: SubmissionDto) {
@@ -129,9 +132,17 @@
     known = activeProjects.map((p) => p.id).filter((id) => s.ranking.includes(id) || s.removed.includes(id));
     allowed = [];
     act.error = null;
+    named.clear();
     editOpen = true;
   }
+  const named = new Check(() => (editing.name.trim() ? null : t('student.nameMissing')));
   async function save() {
+    act.error = null;
+    if (!named.passes('sn')) return;
+    if (!editing.random && countChoices(editing.ranking) === 0) {
+      act.error = t('subs.rankingMissing');
+      return;
+    }
     const body = { name: editing.name, ranking: editing.random ? [] : editing.ranking, comment: editing.comment || null };
     const id = editing.id;
     const ok = await act.run(async () => {
@@ -145,8 +156,8 @@
     const id = editing.id;
     if (id === null) return;
     const deleted = await ask({
-      title: t('common.delete'),
-      text: t('subs.confirmDelete', { name: editing.name }),
+      title: t('subs.confirmDelete', { name: editing.name }),
+      text: t('common.cannotUndo'),
       action: t('common.delete'),
       danger: true,
       run: async () => {
@@ -184,17 +195,23 @@
 </script>
 
 <div class="space-y-4">
-  <div class="flex flex-wrap items-center gap-2">
+  <div class="flex flex-wrap items-end gap-2">
     {#if subs.length}
-    <input class="input w-full sm:max-w-64" type="search" placeholder={t('subs.filter')} bind:value={query} aria-label={t('subs.filter')} oninput={() => (limit = PAGE)} />
-    <select class="input w-auto max-sm:flex-1" bind:value={filter} aria-label={t('subs.filterLabel')}>
+    <div class="w-full sm:w-64">
+      <label class="label" for="subs-search">{t('subs.filter')}</label>
+      <input id="subs-search" class="input" type="search" bind:value={query} oninput={() => (limit = PAGE)} />
+    </div>
+    <div class="max-sm:flex-1">
+    <label class="label" for="subs-filter">{t('subs.filterLabel')}</label>
+    <select id="subs-filter" class="input sm:w-auto" bind:value={filter}>
       <option value="all">{t('subs.filter.all')}</option>
       <option value="unlocked">{t('subs.filter.unlocked')}</option>
       <option value="admin">{t('subs.filter.admin')}</option>
       <option value="comment">{t('subs.filter.comment')}</option>
       <option value="random">{t('subs.random')}</option>
     </select>
-    {#if filtered.length !== subs.length}<span class="text-sm text-neutral-600 tabular-nums dark:text-neutral-400">{t('subs.showing', { shown: filtered.length, total: subs.length })}</span>{/if}
+    </div>
+    {#if filtered.length !== subs.length}<span class="py-3 text-sm text-neutral-600 tabular-nums dark:text-neutral-400">{t('subs.showing', { shown: filtered.length, total: subs.length })}</span>{/if}
     {/if}
     <div class="flex flex-wrap gap-2 max-sm:w-full {subs.length ? 'sm:ml-auto' : ''}">
       {#if !ro}<button class="btn-secondary" onclick={() => (importOpen = true)} disabled={activeProjects.length === 0}>{t('subs.import')}</button>{/if}
@@ -223,29 +240,29 @@
     <table class="w-full text-left text-sm">
       <thead class="border-b border-neutral-200 bg-neutral-50 text-xs text-neutral-600 dark:text-neutral-400 dark:border-neutral-800 dark:bg-neutral-900/60">
         <tr>
-          <th class="w-8 px-3 py-2.5"><input type="checkbox" checked={allShownSelected} onchange={toggleAll} aria-label={t('subs.selectAll')} /></th>
-          <th class={th} aria-sort={ariaSort('name')}><button class="hover:underline" onclick={() => sortBy('name')}>{t('student.name')} {sortKey === 'name' ? (sortDir === 1 ? '↑' : '↓') : ''}</button></th>
+          <th class="w-[44px]"><label class="flex size-[44px] cursor-pointer items-center justify-center"><input type="checkbox" class="h-4 w-4" checked={allShownSelected} onchange={toggleAll} aria-label={t('subs.selectAll')} /></label></th>
+          <th class={th} aria-sort={ariaSort('name')}><button class="min-h-[44px] min-w-[44px] text-left hover:underline" onclick={() => sortBy('name')}>{t('student.name')} {sortKey === 'name' ? (sortDir === 1 ? '↑' : '↓') : ''}</button></th>
           {#each Array(cols) as _, i (i)}
             <th class={th} aria-sort={i === 0 ? ariaSort('first') : undefined}>
-              {#if i === 0}<button class="hover:underline" onclick={() => sortBy('first')}>{t('matching.choiceN', { n: 1 })} {sortKey === 'first' ? (sortDir === 1 ? '↑' : '↓') : ''}</button>{:else}{t('matching.choiceN', { n: i + 1 })}{/if}
+              {#if i === 0}<button class="min-h-[44px] min-w-[44px] text-left hover:underline" onclick={() => sortBy('first')}>{t('matching.choiceN', { n: 1 })} {sortKey === 'first' ? (sortDir === 1 ? '↑' : '↓') : ''}</button>{:else}{t('matching.choiceN', { n: i + 1 })}{/if}
             </th>
           {/each}
-          <th class="{th} text-right" aria-sort={ariaSort('count')}><button class="hover:underline" onclick={() => sortBy('count')} title={t('subs.count')}># {sortKey === 'count' ? (sortDir === 1 ? '↑' : '↓') : ''}</button></th>
+          <th class="{th} text-right" aria-sort={ariaSort('count')}><button class="min-h-[44px] min-w-[44px] text-left hover:underline" onclick={() => sortBy('count')} aria-label={t('subs.count')} data-tip={t('subs.count')}># {sortKey === 'count' ? (sortDir === 1 ? '↑' : '↓') : ''}</button></th>
           <th class={th}>{t('subs.status')}</th>
-          <th class={th} aria-sort={ariaSort('date')}><button class="hover:underline" onclick={() => sortBy('date')}>{t('subs.submitted')} {sortKey === 'date' ? (sortDir === 1 ? '↑' : '↓') : ''}</button></th>
+          <th class={th} aria-sort={ariaSort('date')}><button class="min-h-[44px] min-w-[44px] text-left hover:underline" onclick={() => sortBy('date')}>{t('subs.submitted')} {sortKey === 'date' ? (sortDir === 1 ? '↑' : '↓') : ''}</button></th>
         </tr>
       </thead>
       <tbody>
         {#each shown as s (s.id)}
           <tr class="border-b border-neutral-100 last:border-0 hover:bg-neutral-50 dark:border-neutral-800 dark:hover:bg-neutral-800/40 {selected.has(s.id) ? 'bg-brand-50/60 dark:bg-brand-950/30' : ''}">
-            <td class="px-3 py-1.5"><input type="checkbox" checked={selected.has(s.id)} onchange={() => toggle(s.id)} aria-label={t('subs.select', { name: s.name })} /></td>
-            <td class="max-w-56 px-3 py-1.5">
-              <button class="block max-w-full truncate text-left font-medium text-brand-800 hover:underline dark:text-brand-200" onclick={() => openEdit(s)} title={t('subs.openRow', { name: s.name })}>{s.name}</button>
-              {#if s.comment}<span class="block max-w-full truncate text-xs text-neutral-600 dark:text-neutral-400" title={s.comment}>{s.comment}</span>{/if}
+            <td><label class="flex size-[44px] cursor-pointer items-center justify-center"><input type="checkbox" class="h-4 w-4" checked={selected.has(s.id)} onchange={() => toggle(s.id)} aria-label={t('subs.select', { name: s.name })} /></label></td>
+            <td class="max-w-56 px-3">
+              <button class="block min-h-[44px] max-w-full truncate text-left font-medium text-brand-800 hover:underline dark:text-brand-200" onclick={() => openEdit(s)}>{s.name}</button>
+              {#if s.comment}<span class="-mt-2 block max-w-full truncate pb-2 text-xs text-neutral-600 dark:text-neutral-400" title={s.comment}>{s.comment}</span>{/if}
             </td>
             {#each Array(cols) as _, i (i)}
               {@const pid = s.ranking[i] ?? undefined}
-              <td class="max-w-48 truncate px-3 py-1.5 {pid !== undefined && withdrawn.has(pid) ? 'line-through opacity-60' : ''}" title={pid !== undefined ? titles.get(pid) : ''}>{pid !== undefined ? titles.get(pid) : ''}</td>
+              <td class="max-w-44 truncate px-3 py-1.5 {pid !== undefined && withdrawn.has(pid) ? 'line-through opacity-60' : ''}" title={pid !== undefined ? titles.get(pid) : ''}>{pid !== undefined ? titles.get(pid) : ''}</td>
             {/each}
             <td class="px-3 py-1.5 text-right tabular-nums">{countChoices(s.ranking)}</td>
             <td class="px-3 py-1.5 whitespace-nowrap">
@@ -256,7 +273,7 @@
             <td class="px-3 py-1.5 whitespace-nowrap text-neutral-600 dark:text-neutral-400">{formatDate(s.updatedAt, i18n.locale, survey.timezone)}</td>
           </tr>
         {:else}
-          <tr><td colspan={cols + 5} class="px-4 py-8 text-center text-neutral-600 dark:text-neutral-400">{t('subs.noMatch')}</td></tr>
+          <tr><td colspan={cols + 5} class="px-4 py-8 text-center text-neutral-600 dark:text-neutral-400"><p>{t('subs.noMatch')}</p><button class="btn-secondary mt-3" onclick={() => { query = ''; filter = 'all'; }}>{t('common.clearFilters')}</button></td></tr>
         {/each}
       </tbody>
     </table>
@@ -268,7 +285,7 @@
   {/if}
   <p class="hint flex items-center gap-1.5">{t('subs.lockHint')} <InfoTip label={t('help.locked')} text={t('help.lockedText')} /></p>
     <details class="mt-4">
-      <summary class="link cursor-pointer no-underline">{t('demand.title')}</summary>
+      <summary class="link py-3 no-underline">{t('demand.title')}</summary>
       <p class="hint mb-3">{t('demand.hint')}</p>
       <DemandTable {subs} projects={survey.projects} ranks={Math.min(survey.maxRank, 5)} />
     </details>
@@ -277,17 +294,18 @@
 
 <Modal bind:open={editOpen} title={editing.id === null ? t('subs.add') : ro ? editing.name : t('subs.edit')} wide>
   <fieldset class="space-y-4" disabled={ro}>
-    <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+    <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
       <div>
         <label class="label" for="sn">{t('student.name')}</label>
-        <input id="sn" class="input" bind:value={editing.name} maxlength="100" />
+        <input id="sn" class="input" bind:value={editing.name} maxlength="100" onblur={named.blur} oninput={named.clear} aria-invalid={!!named.error} aria-describedby="sn-error" />
+        <FieldError text={named.error} id="sn" />
       </div>
       {#if editing.id !== null}
-        <label class="flex items-center gap-2 pb-2 text-sm"><input type="checkbox" bind:checked={editing.locked} /> {t('subs.locked')}</label>
+        <label class="check sm:mt-7"><input type="checkbox" bind:checked={editing.locked} /> {t('subs.locked')}</label>
       {/if}
     </div>
     <div>
-      <label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={editing.random} /> {t('subs.random')}</label>
+      <label class="check"><input type="checkbox" bind:checked={editing.random} /> {t('subs.random')}</label>
       <p class="hint">{t('subs.randomHint')}</p>
     </div>
     {#if !editing.random}
@@ -299,7 +317,7 @@
         <legend class="label">{t('subs.removed')}</legend>
         <div class="flex flex-wrap gap-x-4 gap-y-1">
           {#each removedNow as id (id)}
-            <label class="flex items-center gap-2 text-sm">
+            <label class="check">
               <input type="checkbox" checked={!allowed.includes(id)} onchange={(e) => (allowed = e.currentTarget.checked ? allowed.filter((x) => x !== id) : [...allowed, id])} />
               <span class="break-anywhere">{titles.get(id)}</span>
             </label>
@@ -312,12 +330,12 @@
       <label class="label" for="sc">{t('student.comment')}</label>
       <textarea id="sc" class="input" rows="2" bind:value={editing.comment} maxlength="2000"></textarea>
     </div>
-    {#if act.error}<p class="alert-error">{act.error}</p>{/if}
+    {#if act.error}<p class="alert-error" role="alert">{act.error}</p>{/if}
   </fieldset>
   {#snippet footer()}
     {#if editing.id !== null && !ro}<button class="btn-ghost mr-auto text-red-600 dark:text-red-400" disabled={act.busy} onclick={removeOne}>{t('common.delete')}</button>{/if}
     <button class="btn-secondary" onclick={() => (editOpen = false)}>{ro ? t('common.close') : t('common.cancel')}</button>
-    {#if !ro}<button class="btn-primary" disabled={act.busy || !editing.name.trim() || (!editing.random && countChoices(editing.ranking) === 0)} onclick={save}>{t('common.save')}</button>{/if}
+    {#if !ro}<button class="btn-primary" disabled={act.busy} onclick={save}>{t('common.save')}</button>{/if}
   {/snippet}
 </Modal>
 

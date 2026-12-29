@@ -38,7 +38,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await expect(page.getByText('120 answers').first()).toBeVisible();
 
   // Filter, select and unlock in bulk.
-  await page.getByLabel('Search …').fill('Student 01');
+  await page.getByLabel('Search answers').fill('Student 01');
   await expect(page.getByText('10 of 120')).toBeVisible();
   await page.getByLabel('Select all shown').check();
   await expect(page.getByText('10 selected', { exact: true })).toBeVisible();
@@ -46,7 +46,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await expect(page.locator('td .badge', { hasText: 'Unlocked' })).toHaveCount(10);
 
   // Export round trip: the CSV export contains every person and re-reads without errors.
-  await page.getByLabel('Search …').fill('');
+  await page.getByLabel('Search answers').fill('');
   await page.locator('summary', { hasText: 'Export' }).click();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Answers as CSV (Excel)' }).click()]);
   const csv = readFileSync((await download.path())!, 'utf8');
@@ -59,7 +59,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await page.getByRole('button', { name: 'Cancel' }).click();
 
   // Removing the first choice keeps the others at their rank, until the gap is closed.
-  await page.getByLabel('Search …').fill('Student 001');
+  await page.getByLabel('Search answers').fill('Student 001');
   const row = page.getByRole('row').filter({ hasText: 'Student 001' });
   const dialog = page.getByRole('dialog');
   const ranked = dialog.getByRole('list', { name: 'Your ranking' }).getByRole('listitem');
@@ -101,7 +101,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
 
   // A choice removed after a keyboard drag stays removed when another one is dragged out.
   await expect(dialog).toBeHidden();
-  await page.getByLabel('Search …').fill('Student 002');
+  await page.getByLabel('Search answers').fill('Student 002');
   await page.getByRole('button', { name: 'Student 002' }).click();
   await expect(ranked).toContainText(['Databases', 'Networks', 'Graphics']);
   await ranked.nth(0).focus();
@@ -117,7 +117,7 @@ test('imports 120 submissions, handles problems, bulk actions and exports', asyn
   await expect(ranked).toHaveCount(1);
   await expect(ranked).toContainText(['Networks']);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await page.getByLabel('Search …').fill('');
+  await page.getByLabel('Search answers').fill('');
 
   // The demand table is one click away below the answers.
   await page.getByText('How popular is each option?').click();

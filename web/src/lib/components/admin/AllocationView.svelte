@@ -57,18 +57,21 @@
   ]);
 
   const seg = (on: boolean) =>
-    `px-3 py-1.5 text-sm font-medium ${on ? 'bg-brand-700 text-white dark:bg-brand-500' : 'bg-white text-neutral-700 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'}`;
+    `min-h-[44px] px-3 text-sm font-medium ${on ? 'bg-brand-700 text-white dark:bg-brand-500' : 'bg-white text-neutral-700 hover:bg-neutral-50 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-neutral-800'}`;
 </script>
 
 <div class="space-y-4">
-  <div class="no-print flex flex-wrap items-center gap-3">
+  <div class="no-print flex flex-wrap items-end gap-3">
     <div class="inline-flex overflow-hidden rounded border max-sm:w-full max-sm:[&>button]:flex-1 border-neutral-300 dark:border-neutral-700" role="group" aria-label={t('alloc.view')}>
       <button type="button" class={seg(view === 'option')} aria-pressed={view === 'option'} onclick={() => (view = 'option')}>{t('alloc.byOption')}</button>
       <button type="button" class="{seg(view === 'student')} border-l border-neutral-300 dark:border-neutral-700" aria-pressed={view === 'student'} onclick={() => (view = 'student')}>
         {t('alloc.byStudent')}
       </button>
     </div>
-    <input class="input min-w-0 flex-1 sm:max-w-60 sm:flex-none" type="search" bind:value={query} placeholder={t('matching.searchName')} aria-label={t('matching.searchName')} />
+    <div class="min-w-0 flex-1 sm:w-60 sm:flex-none">
+      <label class="label" for="alloc-search-{allocation.id}">{t('matching.searchName')}</label>
+      <input id="alloc-search-{allocation.id}" class="input" type="search" bind:value={query} />
+    </div>
     <div class="ml-auto flex items-center gap-3">
       {#if print}<button type="button" class="link" onclick={() => window.print()}>{t('student.print')}</button>{/if}
       <ExportMenu items={exportItems} size="sm" />
@@ -104,7 +107,7 @@
           {/if}
         </li>
       {:else}
-        <li class="text-sm text-neutral-600 dark:text-neutral-400">{t('subs.noMatch')}</li>
+        <li class="text-sm text-neutral-600 dark:text-neutral-400"><p>{t('subs.noMatch')}</p><button type="button" class="btn-secondary mt-3" onclick={() => (query = '')}>{t('common.clearSearch')}</button></li>
       {/each}
     </ul>
   {:else}
@@ -124,7 +127,7 @@
             <td class="py-1.5 text-neutral-600 dark:text-neutral-400">{choice(x, x.project !== null)}</td>
           </tr>
         {:else}
-          <tr><td colspan="3" class="py-4 text-neutral-600 dark:text-neutral-400">{t('subs.noMatch')}</td></tr>
+          <tr><td colspan="3" class="py-4 text-neutral-600 dark:text-neutral-400"><p>{t('subs.noMatch')}</p><button type="button" class="btn-secondary mt-3" onclick={() => (query = '')}>{t('common.clearSearch')}</button></td></tr>
         {/each}
       </tbody>
     </table>

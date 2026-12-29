@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import type { StudentSurveyDto, StudentSurveyInfoDto, SubmissionReceiptDto } from '@matwa/shared';
   import { api, ApiError } from '$lib/api';
+  import { Check } from '$lib/check.svelte';
   import { formatDate, localTz } from '$lib/format';
   import { linkKeyFromHash, linkKeyHeaders } from '$lib/links';
   import { i18n, t, tError } from '$lib/i18n/index.svelte';
@@ -14,6 +15,8 @@
   import Icon from '$components/Icon.svelte';
   import InfoTip from '$components/InfoTip.svelte';
   import RankingEditor from '$components/RankingEditor.svelte';
+  import FieldError from '$components/FieldError.svelte';
+  import Skeleton from '$components/Skeleton.svelte';
   import StateBadge from '$components/StateBadge.svelte';
   import StepPanel from '$components/StepPanel.svelte';
   import Stepper from '$components/Stepper.svelte';
@@ -100,6 +103,11 @@
     })),
   );
   let stepError = $state<string | null>(null);
+  const named = new Check(() => (name.trim() ? null : t('student.nameMissing')));
+  $effect(() => {
+    void [ranking, random];
+    stepError = null; // they are putting it right
+  });
   const problem = (s: number) =>
     s === NAME && !name.trim()
       ? t('student.nameMissing')
@@ -111,12 +119,13 @@
   /** Leads to the first step before `to` that is not filled in; true if there is none. */
   function complete(from: number, to: number): boolean {
     stepError = submitError = null;
+    named.clear();
     for (let s = from; s < to; s++) {
       const p = problem(s);
       if (!p) continue;
       if (s !== step) wizard.go(s, { returning: to === CHECK });
-      stepError = p;
-      if (s === NAME) void tick().then(() => document.getElementById('name')?.focus());
+      if (s === NAME) named.passes('name');
+      else stepError = p;
       return false;
     }
     return true;
@@ -140,13 +149,13 @@
       receipt = { name: name.trim(), ranking: sent.map((id) => ({ id, title: titleOf(id) })), comment: survey.commentEnabled ? comment.trim() || null : null, submittedAt: Date.now() };
       busy = false;
       localStorage.removeItem(draftKey);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0 });
       return;
     }
     try {
       receipt = await api.post(`/api/s/${slug}/submissions`, { name, ranking: sent, comment: survey?.commentEnabled ? comment : null });
       localStorage.removeItem(draftKey);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0 });
     } catch (err) {
       const ae = err as ApiError;
       nameTaken = ae.code === 'NAME_TAKEN';
@@ -174,7 +183,7 @@
     <p class="mt-2 text-neutral-600 dark:text-neutral-400">{t('student.notFoundHint')}</p>
   </div>
 {:else if !info}
-  <p class="text-center text-neutral-600 dark:text-neutral-400">{t('common.loading')}</p>
+  <Skeleton />
 {:else if !survey && info.linkStatus === 'invalid' && !info.unlocked}
   <div class="mx-auto max-w-lg">
     <h1 class="text-xl font-semibold">{t('student.linkInvalid')}</h1>
@@ -242,7 +251,8 @@
           <StepPanel active={step === NAME} title={t('student.qName')}>
             <div>
               <label class="label" for="name">{t('student.name')}</label>
-              <input id="name" class="input max-w-md" bind:value={name} maxlength="100" autocomplete="name" required aria-invalid={step === NAME && !!stepError} />
+              <input id="name" class="input max-w-md" bind:value={name} maxlength="100" autocomplete="name" required onblur={named.blur} oninput={named.clear} aria-invalid={!!named.error} aria-describedby="name-error" />
+              <FieldError text={named.error} id="name" />
               <p class="hint">{t('student.nameHint')}</p>
             </div>
           </StepPanel>
@@ -251,9 +261,9 @@
             {#if survey.randomEnabled}
               <fieldset>
                 <legend class="sr-only">{t('student.step2')}</legend>
-                <div class="space-y-2">
+                <div>
                   {#each [false, true] as r (r)}
-                    <label class="flex items-start gap-2 text-sm">
+                    <label class="flex min-h-[44px] items-start gap-2 py-2 text-sm">
                       <input type="radio" name="mode" value={r} bind:group={random} class="mt-1" />
                       <span>{r ? t('student.modeRandom') : t('student.modeRank')}{#if r && random}<span class="block text-xs text-neutral-600 dark:text-neutral-400">{t('student.modeRandomHint')}</span>{/if}</span>
                     </label>
@@ -307,10 +317,10 @@
             <p class="font-medium">{t('student.confirmFinal')}</p>
             <p class="hint">
               {t('legal.studentHint')}
-              <a class="underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a>
+              <a class="hit underline underline-offset-2" href="/datenschutz" target="_blank" rel="noopener">{t('legal.privacy')}</a>
             </p>
             {#if submitError}
-              <p class="alert-error" role="alert">{submitError}{#if nameTaken} <button type="button" class="ml-1 font-medium underline" onclick={() => goTo(NAME, { returning: true })}>{t('student.changeName')}</button>{/if}</p>
+              <p class="alert-error" role="alert">{submitError}{#if nameTaken} <button type="button" class="hit ml-1 font-medium underline" onclick={() => goTo(NAME, { returning: true })}>{t('student.changeName')}</button>{/if}</p>
             {/if}
           </StepPanel>
 
