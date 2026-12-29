@@ -136,7 +136,7 @@ jobs:
       - name: Build image
         if: steps.exists.outputs.skip != 'true'
         run: |
-          docker build \
+          docker build --pull \
             --build-arg APP_VERSION="${{ steps.meta.outputs.version }}" \
             --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
             --label org.opencontainers.image.version="${{ steps.meta.outputs.version }}" \

@@ -4,6 +4,7 @@ services:
   app:
     build:
       context: .
+      pull: true
       args:
         APP_VERSION: ${APP_VERSION:-dev}
     pull_policy: build

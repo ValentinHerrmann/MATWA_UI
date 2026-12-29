@@ -36,6 +36,8 @@ COPY --from=build /out/package.json ./package.json
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/dist ./dist
 COPY --from=build /src/web/build ./public
+# The app never uses npm at runtime; its bundled dependencies only add vulnerabilities to the image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # The "node" user of the official image has uid/gid 1000.
 RUN mkdir -p /data && chown node:node /data
 USER node
