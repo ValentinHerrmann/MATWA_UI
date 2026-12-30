@@ -12,7 +12,11 @@
 #
 # Where docker-compose.yml comes from:
 #   production: https://raw.githubusercontent.com/<repo>/v<version>/docker-compose.yml (the release tag);
-#   preview:    standard input (the workflow pipes the PR's docker-compose.yml), since PR builds have no tag.
+#   preview:    the fixed file preview-compose.yml next to this script. A compose file on standard input is
+#               read and ignored: whoever controls it could mount the host, because docker access equals root.
+#
+# This script and preview-compose.yml must stay owned by root and not writable by the deploy user. The forced
+# commands in authorized_keys select the stack with MATWA_DIR.
 #
 # Preview only: the preview database is shared by all PRs, so a PR without another PR's migration would
 # refuse to start on it (DB_TOO_NEW / HASH_MISMATCH). In that case its data is wiped and the deploy retried.
@@ -22,6 +26,8 @@ set -euo pipefail
 umask 027
 
 APP_DIR="${MATWA_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
+SELF="$(readlink -f "${BASH_SOURCE[0]}")"
+PREVIEW_COMPOSE="$(dirname "$SELF")/preview-compose.yml"
 REPO="${MATWA_REPO:-ValentinHerrmann/MATWA_UI}"
 HEALTH_TIMEOUT="${MATWA_HEALTH_TIMEOUT:-180}"
 
@@ -98,9 +104,9 @@ case "$cmd" in
     # handed to the preview stack, never deployed here. stdin (the compose file) passes through.
     if [[ "$mode" == production && "$version" == *-pr.* ]]; then
       preview_dir="${MATWA_PREVIEW_DIR:-${APP_DIR}-preview}"
-      if [[ -x "$preview_dir/deploy.sh" ]] && grep -qE '^DEPLOY_MODE=preview$' "$preview_dir/.env" 2>/dev/null; then
+      if grep -qE '^DEPLOY_MODE=preview$' "$preview_dir/.env" 2>/dev/null; then
         echo "==> $version is a preview build: handing over to $preview_dir"
-        MATWA_DIR="$preview_dir" exec "$preview_dir/deploy.sh" deploy "$version"
+        MATWA_DIR="$preview_dir" exec "$SELF" deploy "$version"
       fi
       echo "error: $version is a preview (PR) build, but this is the production stack ($APP_DIR)" >&2
       echo "       and no preview stack with DEPLOY_MODE=preview was found at $preview_dir." >&2
@@ -111,10 +117,14 @@ case "$cmd" in
       exit 2
     fi
     if [[ "$mode" == preview ]]; then
-      # Read the compose file before waiting for the lock, so the client is never left hanging on stdin.
-      [[ ! -t 0 ]] || { echo "error: preview deploys read docker-compose.yml from standard input" >&2; exit 2; }
-      head -c 1048576 > docker-compose.yml.new
-      [[ -s docker-compose.yml.new ]] || { echo "error: no docker-compose.yml on standard input" >&2; exit 2; }
+      # Older workflows still pipe a compose file: drain it so the client does not hang, but never use it.
+      if [[ ! -t 0 ]]; then
+        piped="$(head -c 1048576 | tr -d '\0')"
+        if [[ -n "$piped" && "$piped" != "$(cat "$PREVIEW_COMPOSE")" ]]; then
+          echo "==> Note: the piped docker-compose.yml differs from the server's fixed one and is ignored"
+        fi
+      fi
+      cp "$PREVIEW_COMPOSE" docker-compose.yml.new
     fi
     lock
 
